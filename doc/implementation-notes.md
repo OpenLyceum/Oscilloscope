@@ -25,7 +25,7 @@ main.ts
             └─ OscilloscopeKeyboardHelpContent
 
 src/common/controls/    RotaryKnob, RotarySwitch, PanelButton, KnobDragListener
-src/common/             OscilloscopePanel, OscilloscopeButtonOptions, TimeModel, downloadFile
+src/common/             DisposalBag, OscilloscopePanel, OscilloscopeButtonOptions, TimeModel, downloadFile
 src/preferences/        PreferencesModel / PreferencesNode / queryParameters
 ```
 
@@ -105,25 +105,32 @@ rendering is a knob. `RotarySwitch` drives an internal integer index Property an
 model Property through a re-entrancy guard, so external writes (Reset All, Autoset) move the dial.
 
 The four **measurement cursors** are `MeasurementCursorNode`s and use the same `AccessibleSlider`
-trait, so the Δt / 1÷Δt / ΔV measurement is reachable by keyboard. They own both their pointer
-`DragListener` and their keyboard behavior; both write the same model Property, so the two input
-paths cannot disagree. The trigger-level marker is pointer-only on purpose — the trigger panel's
-level knob is its keyboard equivalent.
+trait, so the Δt / 1÷Δt / ΔV measurement is reachable by keyboard. Each cursor pairs its dashed line
+with a transparent-filled `Rectangle` (`Color.TRANSPARENT`) hit target for generous pointer dragging
+without obscuring the CRT face. They own both their pointer `DragListener` and their keyboard
+behavior; both write the same model Property, so the two input paths cannot disagree. The
+trigger-level marker on the CRT is also focusable and keyboard-draggable via `KeyboardDragListener`
+(0.1 V steps, Shift for 0.01 V), sharing the same model Property as `TriggerControlPanel`'s level
+knob. `TimeModel` (`src/common/TimeModel.ts`) is template-owned and configured via its options API
+(`new TimeModel({ initiallyPlaying: true })`).
 
 ## Disposal
 
-Model classes dispose the Properties they own. `FunctionGenerator` tracks whether it *owns* its noise
-Properties (it does not when they are injected from preferences) and only resets/disposes the owned
-ones.
+Model classes dispose the Properties they own (`Channel.dispose()` and `OscilloscopeModel.dispose()`
+are covered directly in `tests/memory-leak.test.ts`). `FunctionGenerator` tracks whether it *owns*
+its noise Properties (it does not when they are injected from preferences) and only resets/disposes
+the owned ones.
 
-On the view side, `OscilloscopeDisplayNode` keeps two lists: `disposeActions` for Property links and
-input listeners, and `ownedChildren` for the nodes it created. Scenery does **not** dispose a node's
-children, and each child here holds a listener on a sim-lifetime `ProfileColorProperty`, so skipping
-that second list leaks the whole subtree. `memory-leak.test.ts` constructs the view components
-against a model that outlives them, so a missed `unlink` keeps the component reachable and fails.
+On the view side, components that link outward collect their teardown in `src/common/DisposalBag.ts`
+and drain it in `dispose()`. `OscilloscopeDisplayNode` similarly keeps `disposeActions` (for
+Property links and input listeners) and `ownedChildren` (for the nodes it created), because Scenery
+does **not** dispose a node's children and each child holds a listener on a sim-lifetime
+`ProfileColorProperty`. `tests/memory-leak.test.ts` constructs the view components against a model
+that outlives them, so a missed `unlink` keeps the component reachable and fails.
 
-Panels and the `ScreenView` are never removed from the scene graph; `ScreenView.dispose()` exists so
-its `renderInputs` links are paired and testable, not because it is reached in normal operation.
+`OscilloscopeScreenView` deliberately has **no `dispose()` override**: joist's
+`ScreenView.setPDOMOrder()` throws unconditionally, so `Node.dispose()` cannot complete. All
+teardown lives in child components, and `tests/memory-leak.test.ts` pins that constraint.
 
 ## Numerics worth knowing about
 
@@ -141,30 +148,33 @@ its `renderInputs` links are paired and testable, not because it is reached in n
 
 ## Testing
 
+Requires **Node ≥ 26**.
+
 | Path | Purpose |
 |---|---|
 | `vitest.config.ts` | `happy-dom`; `setupFiles: ["./tests/setup.ts"]`; `execArgv: ["--expose-gc"]` |
 | `tests/setup.ts` | Canvas/AudioContext mocks + `init()` before SceneryStack imports |
 | `tests/OscilloscopeModel.test.ts` | Sampling, coupling, trigger modes, clean-vs-displayed traces |
 | `tests/measurementUtils.test.ts` | Frequency-estimator accuracy; 1-2-5 step snapping |
-| `tests/Waveform.test.ts`, `Spectrum.test.ts`, `Trigger.test.ts`, `Channel.test.ts`, `FunctionGenerator.test.ts` | Pure model units |
-| `tests/memory-leak.test.ts` | WeakRef + `forceGC` dispose regression, models and view components |
-| `tests/fuzz/fuzz.spec.ts` | Optional Playwright smoke via `?fuzz` |
+| `tests/Waveform.test.ts`, `tests/Spectrum.test.ts`, `tests/Trigger.test.ts`, `tests/Channel.test.ts`, `tests/FunctionGenerator.test.ts`, `tests/TimeModel.test.ts` | Pure model units (including `SpectrumScratch` reuse) |
+| `tests/AudioInput.test.ts` | Microphone capture geometry, trigger search, and timebase clamping against a stub `AnalyserNode`, plus no-mic flat-line behavior |
+| `tests/OscilloscopeScreenView.test.ts`, `tests/KnobDragListener.test.ts`, `tests/SignalGeneratorPanel.test.ts`, `tests/TriggerControlPanel.test.ts`, `tests/formatUnits.test.ts`, `tests/labActivities.test.ts` | View, control, formatting, and lab-preset suites |
+| `tests/memory-leak.test.ts` | WeakRef + `forceGC` dispose regression, models (including `Channel`) and view components |
+| `tests/soak/headless.soak.ts`, `tests/soak/browser.spec.ts` | Headless and browser memory soak suites (`npm run test:soak`) |
+| `tests/fuzz/fuzz.spec.ts` | Optional Playwright fuzz smoke via `?fuzz` (`npm run test:fuzz` / `test:fuzz:quick`) |
+| `tests/architecture.node-test.ts`, `tests/biome-plugins.node-test.ts` | Architecture and Biome plugin checks (`npm run test:architecture`) |
 
 The numerics tests assert accuracy against known-good values, not just structure. Keep that style —
 the defects these tests cover were all invisible to structural assertions.
 
-Run `npm run lint && npm run check && npm run build && npm test`.
-
-The microphone path is not exercised by unit tests: the environment mocks `AudioContext` and provides
-no `getUserMedia`, so the audio source yields a flat line, which the tests assert.
+Run `npm run lint && npm run check && npm run check:architecture && npm run check:unused && npm run build && npm test`.
 
 ## Multi-screen simulations
 
 Single-screen today. To add screens see [SceneryStackTemplate `doc/multi-screen.md`](https://github.com/OpenLyceum/SceneryStackTemplate/blob/main/doc/multi-screen.md): per-screen folders
 mirroring `src/oscilloscope-screen/`, `StringManager` screen-name getters, an optional shared root
-model, a `src/common/OscilloscopeScreenIcons.ts` module wired as `homeScreenIcon` /
-`navigationBarIcon`, and every screen registered in `main.ts`.
+model, a screen-icons module in `src/common/` (following the `{SimName}ScreenIcons.ts` convention)
+wired as `homeScreenIcon` / `navigationBarIcon`, and every screen registered in `main.ts`.
 
 ## PWA
 
