@@ -221,6 +221,15 @@
       "ch1Bnc": "Entrada BNC del canal 1",
       "ch2Bnc": "Entrada BNC del canal 2",
       "patchHelp": "Activa para conectar o desconectar. Arrastra desde una toma de fuente hasta un BNC de canal para conectar un cable."
+    },
+    "responses": {
+      "acquisitionRunning": "Adquisición en marcha; la traza se actualiza continuamente.",
+      "acquisitionStopped": "Adquisición detenida; la traza está congelada.",
+      "singleCapture": "Captura de disparo único adquirida.",
+      "autosetApplied": "Autoajuste aplicado; los ajustes verticales, horizontales y de disparo se adaptaron a la señal.",
+      "displayModeYt": "Pantalla configurada en modo Y-T, voltaje en función del tiempo.",
+      "displayModeXy": "Pantalla configurada en modo X-Y, graficando el canal 1 frente al canal 2.",
+      "displayModeFft": "Pantalla configurada en modo espectro de frecuencias FFT."
     }
   },
   "preferences": {

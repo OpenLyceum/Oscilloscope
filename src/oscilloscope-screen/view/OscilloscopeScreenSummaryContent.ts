@@ -8,9 +8,10 @@
  */
 import { DerivedProperty, PatternStringProperty } from "scenerystack/axon";
 import { ScreenSummaryContent } from "scenerystack/sim";
+import { Utterance } from "scenerystack/utterance-queue";
 import { StringManager } from "../../i18n/StringManager.js";
 import type { ChannelInput } from "../model/ChannelInput.js";
-import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
+import type { DisplayMode, OscilloscopeModel } from "../model/OscilloscopeModel.js";
 
 function describeChannelInput(
   input: ChannelInput,
@@ -116,6 +117,40 @@ export class OscilloscopeScreenSummaryContent extends ScreenSummaryContent {
       controlAreaContent: a11y.screenSummary.controlAreaStringProperty,
       currentDetailsContent: currentDetailsProperty,
       interactionHintContent: a11y.screenSummary.interactionHintStringProperty,
+    });
+
+    const responses = a11y.responses;
+    const acquisitionUtterance = new Utterance();
+    const displayModeUtterance = new Utterance();
+
+    const onPlayingChange = (isPlaying: boolean): void => {
+      acquisitionUtterance.alert = isPlaying
+        ? responses.acquisitionRunningStringProperty
+        : responses.acquisitionStoppedStringProperty;
+      this.addAccessibleContextResponse(acquisitionUtterance);
+    };
+    model.timer.isPlayingProperty.lazyLink(onPlayingChange);
+
+    const onDisplayModeChange = (mode: DisplayMode): void => {
+      displayModeUtterance.alert =
+        mode === "yt"
+          ? responses.displayModeYtStringProperty
+          : mode === "xy"
+            ? responses.displayModeXyStringProperty
+            : responses.displayModeFftStringProperty;
+      this.addAccessibleContextResponse(displayModeUtterance);
+    };
+    model.displayModeProperty.lazyLink(onDisplayModeChange);
+
+    this.disposeEmitter.addListener(() => {
+      model.timer.isPlayingProperty.unlink(onPlayingChange);
+      model.displayModeProperty.unlink(onDisplayModeChange);
+      currentDetailsProperty.dispose();
+      unconnectedCh1.dispose();
+      unconnectedCh2.dispose();
+      functionGeneratorDetailsCh1.dispose();
+      functionGeneratorDetailsCh2.dispose();
+      waveformNameProperty.dispose();
     });
   }
 }

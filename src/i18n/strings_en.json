@@ -221,6 +221,15 @@
       "ch1Bnc": "Channel 1 BNC input",
       "ch2Bnc": "Channel 2 BNC input",
       "patchHelp": "Activate to connect or disconnect. Drag from a source jack onto a channel BNC to patch a cable."
+    },
+    "responses": {
+      "acquisitionRunning": "Acquisition running; trace updating continuously.",
+      "acquisitionStopped": "Acquisition stopped; trace frozen.",
+      "singleCapture": "Single-shot capture acquired.",
+      "autosetApplied": "Autoset applied; vertical, horizontal, and trigger settings adjusted to fit the signal.",
+      "displayModeYt": "Display set to Y-T voltage versus time mode.",
+      "displayModeXy": "Display set to X-Y mode plotting channel 1 against channel 2.",
+      "displayModeFft": "Display set to FFT frequency spectrum mode."
     }
   },
   "preferences": {

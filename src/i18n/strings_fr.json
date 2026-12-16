@@ -221,6 +221,15 @@
       "ch1Bnc": "Entrée BNC de la voie 1",
       "ch2Bnc": "Entrée BNC de la voie 2",
       "patchHelp": "Activez pour connecter ou déconnecter. Faites glisser depuis une prise source vers un BNC de voie pour raccorder un câble."
+    },
+    "responses": {
+      "acquisitionRunning": "Acquisition en cours ; la trace se met à jour en continu.",
+      "acquisitionStopped": "Acquisition arrêtée ; la trace est figée.",
+      "singleCapture": "Capture à déclenchement unique acquise.",
+      "autosetApplied": "Auto-réglage appliqué ; les réglages verticaux, horizontaux et de déclenchement sont ajustés au signal.",
+      "displayModeYt": "Affichage réglé en mode Y-T, tension en fonction du temps.",
+      "displayModeXy": "Affichage réglé en mode X-Y, traçant la voie 1 en fonction de la voie 2.",
+      "displayModeFft": "Affichage réglé en mode spectre de fréquences FFT."
     }
   },
   "preferences": {

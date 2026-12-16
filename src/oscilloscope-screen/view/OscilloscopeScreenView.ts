@@ -20,6 +20,7 @@ import type { ScreenViewOptions } from "scenerystack/sim";
 import { ScreenView } from "scenerystack/sim";
 import { downloadTextFile, triggerBlobDownload } from "../../common/downloadFile.js";
 import { FLAT_RESET_ALL_BUTTON_OPTIONS } from "../../common/OscilloscopeButtonOptions.js";
+import { StringManager } from "../../i18n/StringManager.js";
 import {
   HORIZONTAL_DIVISIONS,
   SCOPE_TIME_PER_DIV_STEPS,
@@ -193,9 +194,13 @@ export class OscilloscopeScreenView extends ScreenView {
     const patchLayer = new PatchCableLayer({ model, coordinateFrame: this });
     this.patchLayer = patchLayer;
 
+    const responses = StringManager.getInstance().getA11yStrings().responses;
     const softAcquirePanel = new SoftAcquirePanel(model, {
       showMeasurementsProperty,
-      onSingle: () => model.captureSingle(),
+      onSingle: () => {
+        model.captureSingle();
+        this.addAccessibleContextResponse(responses.singleCaptureStringProperty);
+      },
       onAutoset: () => this.autoset(),
       onHelp: () => this.showLabs(),
       onExportCsv: () => this.exportCsv(),
@@ -505,6 +510,9 @@ export class OscilloscopeScreenView extends ScreenView {
     model.refresh();
     this.redraw();
     this.patchLayer.redrawWires();
+    this.addAccessibleContextResponse(
+      StringManager.getInstance().getA11yStrings().responses.autosetAppliedStringProperty,
+    );
   }
 
   private exportCsv(): void {
