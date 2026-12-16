@@ -8,14 +8,13 @@
 
 import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import { GridBox, Node, Rectangle, Text } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
 import { DisposalBag } from "../../common/DisposalBag.js";
+import { FONTS } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import {
   READOUT_COLUMN_SPACING,
   READOUT_CORNER_RADIUS,
-  READOUT_FONT_SIZE,
   READOUT_INSET,
   READOUT_ROW_SPACING,
   READOUT_X_PADDING,
@@ -25,7 +24,7 @@ import type { DisplayMode } from "../model/OscilloscopeModel.js";
 import { derivedString } from "./controlHelpers.js";
 import { formatFrequency, formatPeriod, formatVoltage } from "./formatUnits.js";
 
-const READOUT_FONT = new PhetFont(READOUT_FONT_SIZE);
+const READOUT_FONT = FONTS.CAPTION;
 
 export type CursorMeasurements = {
   readonly deltaTimeProperty: TReadOnlyProperty<number>;

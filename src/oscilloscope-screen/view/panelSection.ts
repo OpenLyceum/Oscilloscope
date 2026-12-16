@@ -10,12 +10,12 @@
 
 import type { TReadOnlyProperty } from "scenerystack/axon";
 import { Node, Rectangle, Text, type TPaint, VBox } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
+import type { PhetFont } from "scenerystack/scenery-phet";
 import type { DisposalBag } from "../../common/DisposalBag.js";
+import { FONTS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import { PANEL_CORNER_RADIUS } from "../../OscilloscopeConstants.js";
 
-const HEADER_FONT = new PhetFont({ size: 13, weight: "bold" });
 /** Height of the header strip, in screen pixels. */
 const HEADER_HEIGHT = 22;
 /** Minimum horizontal padding (px) between the label and the strip edges. */
@@ -48,7 +48,7 @@ export function withSectionHeader(
 ): Node {
   const barColor = options?.barColor ?? OscilloscopeColors.sectionHeaderColorProperty;
   const textColor = options?.textColor ?? OscilloscopeColors.sectionHeaderTextColorProperty;
-  const font = options?.font ?? HEADER_FONT;
+  const font = options?.font ?? FONTS.SECTION_HEADER;
 
   const label = new Text(labelStringProperty, { font, fill: textColor, maxWidth: 240 });
   const bar = new Rectangle(0, 0, HEADER_HEIGHT, HEADER_HEIGHT, {
@@ -73,5 +73,5 @@ export function withSectionHeader(
     label.boundsProperty.link(layout);
   }
 
-  return new VBox({ align: "center", spacing: 7, children: [header, body] });
+  return new VBox({ align: "center", spacing: SPACING.SECTION_HEADER, children: [header, body] });
 }

@@ -8,12 +8,12 @@
 
 import { DerivedProperty, PatternStringProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import { HBox, type Node, Text, type TPaint, VBox } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
 import { PanelButton } from "../../common/controls/PanelButton.js";
 import { RotaryKnob } from "../../common/controls/RotaryKnob.js";
 import { RotarySwitch } from "../../common/controls/RotarySwitch.js";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { OscilloscopePanel } from "../../common/OscilloscopePanel.js";
+import { FONTS, MARGINS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import { SCOPE_POSITION_RANGE, SCOPE_PROBE_FACTORS, SCOPE_VOLTS_PER_DIV_STEPS } from "../../OscilloscopeConstants.js";
@@ -23,8 +23,6 @@ import { MATH_MODES, type OscilloscopeModel } from "../model/OscilloscopeModel.j
 import { derivedString, numberItems, unionItems } from "./controlHelpers.js";
 import { formatDivisions, formatVoltsPerDiv } from "./formatUnits.js";
 import { withSectionHeader } from "./panelSection.js";
-
-const CHANNEL_FONT = new PhetFont({ size: 13, weight: "bold" });
 
 type ChannelA11y = {
   voltsPerDivision: TReadOnlyProperty<string>;
@@ -128,18 +126,21 @@ export class VerticalControlPanel extends OscilloscopePanel {
 
     // Math / FFT sit as a button column on the left edge of the section, like the
     // real scope's M / FFT / Ref stack beside the vertical knobs.
-    const mathColumn = new VBox({ align: "center", spacing: 8, children: [mathButton, fftButton] });
+    const mathColumn = new VBox({ align: "center", spacing: SPACING.PANEL_ROW, children: [mathButton, fftButton] });
 
     const body = new VBox({
       align: "center",
-      spacing: 8,
+      spacing: SPACING.PANEL_ROW,
       children: [
-        new HBox({ spacing: 16, align: "top", children: [mathColumn, column1, column2] }),
-        new HBox({ spacing: 28, align: "top", children: [options.ch1Bnc, options.ch2Bnc] }),
+        new HBox({ spacing: SPACING.CHANNEL_COLUMNS, align: "top", children: [mathColumn, column1, column2] }),
+        new HBox({ spacing: SPACING.CHANNEL_JACKS, align: "top", children: [options.ch1Bnc, options.ch2Bnc] }),
       ],
     });
 
-    super(withSectionHeader(v.titleStringProperty, body, { bag }), { xMargin: 10, yMargin: 8 });
+    super(withSectionHeader(v.titleStringProperty, body, { bag }), {
+      xMargin: MARGINS.COMPACT_PANEL_X,
+      yMargin: MARGINS.COMPACT_PANEL_Y,
+    });
 
     this.controlsInOrder.push(
       ...column1.order,
@@ -245,11 +246,11 @@ class VerticalControlPanelColumn extends VBox {
       fontSize: 11,
     });
 
-    const heading = new Text(headingStringProperty, { font: CHANNEL_FONT, fill: color });
+    const heading = new Text(headingStringProperty, { font: FONTS.SECTION_HEADER, fill: color });
 
     super({
       align: "center",
-      spacing: 6,
+      spacing: SPACING.BUTTON_ROW,
       children: [heading, positionKnob, menuButton, voltsSwitch, probeSwitch, couplingSwitch, invertButton],
     });
 

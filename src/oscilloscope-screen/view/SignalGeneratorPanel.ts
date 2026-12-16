@@ -15,11 +15,11 @@ import {
 } from "scenerystack/axon";
 import { clamp, Dimension2, Range } from "scenerystack/dot";
 import { HBox, Node, Text, VBox } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
 import { ComboBox, type ComboBoxItem, HSlider, type HSliderOptions } from "scenerystack/sun";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { LIGHT_SURFACE_TEXT_FILL, OSCILLOSCOPE_COMBO_BOX_OPTIONS } from "../../common/OscilloscopeButtonOptions.js";
 import { OscilloscopePanel } from "../../common/OscilloscopePanel.js";
+import { CORNER_RADII, FONTS, MARGINS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import {
@@ -35,10 +35,6 @@ import { derivedString } from "./controlHelpers.js";
 import { formatDegrees, formatFrequency, formatPercent, formatVoltage } from "./formatUnits.js";
 import { withSectionHeader } from "./panelSection.js";
 
-const HEADING_FONT = new PhetFont({ size: 15, weight: "bold" });
-const LABEL_FONT = new PhetFont(12);
-const VALUE_FONT = new PhetFont({ size: 12, weight: "bold" });
-const COMBO_FONT = new PhetFont(13);
 const TRACK_SIZE = new Dimension2(150, 4);
 const FREQUENCY_TRACK_SIZE = new Dimension2(318, 4);
 const THUMB_SIZE = new Dimension2(14, 24);
@@ -99,12 +95,12 @@ function createSliderRow(
 ): Node {
   const trackSize = options.trackSize ?? TRACK_SIZE;
   const label = new Text(options.labelStringProperty, {
-    font: LABEL_FONT,
+    font: FONTS.LABEL,
     fill: OscilloscopeColors.textColorProperty,
     maxWidth: Math.min(110, trackSize.width * 0.55),
   });
   const valueText = new Text(options.valueStringProperty, {
-    font: VALUE_FONT,
+    font: FONTS.LABEL_BOLD,
     fill: OscilloscopeColors.generatorAccentColorProperty,
     maxWidth: Math.min(100, trackSize.width * 0.45),
   });
@@ -153,7 +149,7 @@ function createSliderRow(
 
   return new VBox({
     align: "left",
-    spacing: 2,
+    spacing: SPACING.COMPACT,
     children: [header, slider],
   });
 }
@@ -166,7 +162,7 @@ function createComboItems<T extends string>(
     value,
     createNode: () =>
       new Text(labels[value], {
-        font: COMBO_FONT,
+        font: FONTS.CONTROL,
         fill: LIGHT_SURFACE_TEXT_FILL,
         maxWidth: 140,
       }),
@@ -325,7 +321,7 @@ export class SignalGeneratorPanel extends OscilloscopePanel {
       (a, b) => a === "microphone" || b === "microphone",
     );
     const statusText = new Text(statusTextProperty, {
-      font: new PhetFont({ size: 11, style: "italic" }),
+      font: FONTS.STATUS,
       fill: OscilloscopeColors.textColorProperty,
       visibleProperty: statusVisibleProperty,
       maxWidth: 300,
@@ -334,14 +330,14 @@ export class SignalGeneratorPanel extends OscilloscopePanel {
 
     // Silkscreen model label, so the box reads as a distinct bench instrument.
     const modelLabel = new Text(g.modelNameStringProperty, {
-      font: new PhetFont({ size: 10, weight: "bold" }),
+      font: FONTS.SILKSCREEN,
       fill: OscilloscopeColors.generatorAccentColorProperty,
       opacity: 0.75,
       maxWidth: 200,
     });
 
     const waveformLabel = new Text(g.waveformStringProperty, {
-      font: LABEL_FONT,
+      font: FONTS.LABEL,
       fill: OscilloscopeColors.textColorProperty,
       maxWidth: 140,
     });
@@ -349,21 +345,21 @@ export class SignalGeneratorPanel extends OscilloscopePanel {
 
     const body = new VBox({
       align: "left",
-      spacing: 8,
+      spacing: SPACING.PANEL_ROW,
       children: [
-        new VBox({ align: "left", spacing: 3, children: [waveformLabel, waveformComboBox] }),
+        new VBox({ align: "left", spacing: SPACING.CONTROL_CAPTION, children: [waveformLabel, waveformComboBox] }),
         statusText,
         frequencySlider,
-        new HBox({ spacing: 18, align: "top", children: [amplitudeSlider, offsetSlider] }),
-        new HBox({ spacing: 18, align: "top", children: [dutySlider, phaseSlider] }),
+        new HBox({ spacing: SPACING.SLIDER_PAIR, align: "top", children: [amplitudeSlider, offsetSlider] }),
+        new HBox({ spacing: SPACING.SLIDER_PAIR, align: "top", children: [dutySlider, phaseSlider] }),
         // The model badge rides beside the jacks rather than on its own row, so the
         // generator fits in the space under the CRT.
         new HBox({
-          spacing: 20,
+          spacing: SPACING.SOURCE_JACKS,
           align: "bottom",
           children: [
             new HBox({
-              spacing: 20,
+              spacing: SPACING.SOURCE_JACKS,
               align: "top",
               children: [options.sourceJackA, options.sourceJackB, options.sourceJackMic],
             }),
@@ -376,7 +372,7 @@ export class SignalGeneratorPanel extends OscilloscopePanel {
     const content = withSectionHeader(g.titleStringProperty, body, {
       barColor: OscilloscopeColors.generatorFaceplateColorProperty,
       textColor: OscilloscopeColors.generatorAccentColorProperty,
-      font: HEADING_FONT,
+      font: FONTS.GENERATOR_HEADING,
       bag,
     });
 
@@ -384,9 +380,9 @@ export class SignalGeneratorPanel extends OscilloscopePanel {
       fill: OscilloscopeColors.generatorPanelBackgroundColorProperty,
       stroke: OscilloscopeColors.generatorPanelBorderColorProperty,
       lineWidth: 3,
-      cornerRadius: 10,
-      xMargin: 16,
-      yMargin: 14,
+      cornerRadius: CORNER_RADII.GENERATOR_PANEL,
+      xMargin: MARGINS.GENERATOR_PANEL_X,
+      yMargin: MARGINS.GENERATOR_PANEL_Y,
     });
 
     this.bag = bag;

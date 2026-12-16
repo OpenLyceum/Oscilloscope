@@ -13,6 +13,7 @@ import { RotaryKnob } from "../../common/controls/RotaryKnob.js";
 import { RotarySwitch } from "../../common/controls/RotarySwitch.js";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { OscilloscopePanel } from "../../common/OscilloscopePanel.js";
+import { SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import { SCOPE_TRIGGER_HOLDOFF_RANGE, SCOPE_TRIGGER_LEVEL_RANGE } from "../../OscilloscopeConstants.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
@@ -99,10 +100,10 @@ export class TriggerControlPanel extends OscilloscopePanel {
 
     const body = new VBox({
       align: "left",
-      spacing: 10,
+      spacing: SPACING.GROUP_ROW,
       children: [
-        new HBox({ spacing: 14, align: "top", children: [sourceSwitch, levelKnob, modeSwitch] }),
-        new HBox({ spacing: 14, align: "center", children: [slopeButton, holdoffKnob] }),
+        new HBox({ spacing: SPACING.KNOB_ROW, align: "top", children: [sourceSwitch, levelKnob, modeSwitch] }),
+        new HBox({ spacing: SPACING.KNOB_ROW, align: "center", children: [slopeButton, holdoffKnob] }),
       ],
     });
 

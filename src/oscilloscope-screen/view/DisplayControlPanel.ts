@@ -14,6 +14,7 @@ import { PanelButton } from "../../common/controls/PanelButton.js";
 import { RotaryKnob } from "../../common/controls/RotaryKnob.js";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { OscilloscopePanel } from "../../common/OscilloscopePanel.js";
+import { MARGINS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import { SCOPE_FOCUS_RANGE, SCOPE_INTENSITY_RANGE } from "../../OscilloscopeConstants.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
@@ -61,11 +62,17 @@ export class DisplayControlPanel extends OscilloscopePanel {
 
     const body = new VBox({
       align: "left",
-      spacing: 8,
-      children: [new HBox({ spacing: 14, align: "top", children: [intensityKnob, focusKnob] }), beamFindButton],
+      spacing: SPACING.PANEL_ROW,
+      children: [
+        new HBox({ spacing: SPACING.KNOB_ROW, align: "top", children: [intensityKnob, focusKnob] }),
+        beamFindButton,
+      ],
     });
 
-    super(withSectionHeader(d.titleStringProperty, body, { bag }), { xMargin: 10, yMargin: 8 });
+    super(withSectionHeader(d.titleStringProperty, body, { bag }), {
+      xMargin: MARGINS.COMPACT_PANEL_X,
+      yMargin: MARGINS.COMPACT_PANEL_Y,
+    });
 
     this.bag = bag;
     this.bag.own(intensityKnob, focusKnob, beamFindButton, intensityReadout, focusReadout);

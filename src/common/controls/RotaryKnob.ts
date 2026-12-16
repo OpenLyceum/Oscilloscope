@@ -16,9 +16,9 @@ import { Property, type TProperty, type TReadOnlyProperty } from "scenerystack/a
 import type { Range } from "scenerystack/dot";
 import { optionize } from "scenerystack/phet-core";
 import { Circle, Line, Node, type NodeOptions, Text, type TPaint, VBox } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
 import { AccessibleSlider, type AccessibleSliderOptions } from "scenerystack/sun";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
+import { FONTS, SPACING } from "../OscilloscopeViewConstants.js";
 import { KnobDragListener } from "./KnobDragListener.js";
 
 const SWEEP_DEGREES = 270;
@@ -129,19 +129,19 @@ export class RotaryKnob extends AccessibleSliderNode {
     const labelChildren: Node[] = [knob];
     if (captionStringProperty) {
       labelChildren.push(
-        new Text(captionStringProperty, { font: new PhetFont(11), fill: textFill, maxWidth: radius * 3 }),
+        new Text(captionStringProperty, { font: FONTS.CAPTION, fill: textFill, maxWidth: radius * 3 }),
       );
     }
     if (valueStringProperty) {
       labelChildren.push(
         new Text(valueStringProperty, {
-          font: new PhetFont({ size: 11, weight: "bold" }),
+          font: FONTS.CAPTION_BOLD,
           fill: textFill,
           maxWidth: radius * 3.4,
         }),
       );
     }
-    this.addChild(new VBox({ spacing: 3, children: labelChildren }));
+    this.addChild(new VBox({ spacing: SPACING.CONTROL_CAPTION, children: labelChildren }));
 
     // Rotate the indicator to reflect the value.
     const updateIndicator = (value: number) => {

@@ -6,18 +6,14 @@
  */
 
 import { Text, VBox } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
 import { Dialog } from "scenerystack/sim";
 import { RectangularPushButton } from "scenerystack/sun";
 import { FLAT_RECTANGULAR_BUTTON_OPTIONS } from "../../common/OscilloscopeButtonOptions.js";
+import { FONTS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
 import { LAB_ACTIVITIES, type LabActivityId } from "./labActivities.js";
-
-const TITLE_FONT = new PhetFont({ size: 18, weight: "bold" });
-const BODY_FONT = new PhetFont(14);
-const HINT_FONT = new PhetFont(12);
 
 export class LabActivitiesDialog extends Dialog {
   public constructor(model: OscilloscopeModel, onApplied: () => void) {
@@ -51,15 +47,15 @@ export class LabActivitiesDialog extends Dialog {
     const buttons = LAB_ACTIVITIES.map((activity) => {
       const label = new VBox({
         align: "left",
-        spacing: 2,
+        spacing: SPACING.COMPACT,
         children: [
           new Text(titleFor(activity.id), {
-            font: BODY_FONT,
+            font: FONTS.BODY,
             fill: OscilloscopeColors.controlSurfaceTextColorProperty,
             maxWidth: 420,
           }),
           new Text(hintFor(activity.id), {
-            font: HINT_FONT,
+            font: FONTS.LABEL,
             fill: OscilloscopeColors.controlSurfaceTextColorProperty,
             maxWidth: 420,
           }),
@@ -78,10 +74,10 @@ export class LabActivitiesDialog extends Dialog {
 
     const content = new VBox({
       align: "left",
-      spacing: 10,
+      spacing: SPACING.GROUP_ROW,
       children: [
         new Text(labs.introStringProperty, {
-          font: HINT_FONT,
+          font: FONTS.LABEL,
           fill: OscilloscopeColors.textColorProperty,
           maxWidth: 460,
         }),
@@ -90,7 +86,7 @@ export class LabActivitiesDialog extends Dialog {
     });
 
     super(content, {
-      title: new Text(labs.titleStringProperty, { font: TITLE_FONT }),
+      title: new Text(labs.titleStringProperty, { font: FONTS.DIALOG_TITLE }),
       closeButtonListener: () => this.hide(),
     });
   }

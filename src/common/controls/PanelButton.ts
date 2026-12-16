@@ -17,6 +17,7 @@ import { PhetFont } from "scenerystack/scenery-phet";
 import { RectangularPushButton, type RectangularPushButtonOptions } from "scenerystack/sun";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import { FLAT_BUTTON_APPEARANCE_OPTIONS } from "../OscilloscopeButtonOptions.js";
+import { CORNER_RADII, MARGINS, SPACING } from "../OscilloscopeViewConstants.js";
 
 type SelfOptions = {
   /** Button label. */
@@ -47,9 +48,9 @@ export class PanelButton extends RectangularPushButton {
         fontSize: 12,
         // RectangularPushButton:
         baseColor: OscilloscopeColors.panelButtonColorProperty,
-        cornerRadius: 3,
-        xMargin: 8,
-        yMargin: 5,
+        cornerRadius: CORNER_RADII.BUTTON,
+        xMargin: MARGINS.BUTTON_X,
+        yMargin: MARGINS.BUTTON_Y,
         ...FLAT_BUTTON_APPEARANCE_OPTIONS,
       },
       providedOptions,
@@ -72,7 +73,7 @@ export class PanelButton extends RectangularPushButton {
     }
     rowChildren.push(label);
 
-    options.content = new HBox({ spacing: 6, children: rowChildren });
+    options.content = new HBox({ spacing: SPACING.BUTTON_ROW, children: rowChildren });
 
     super(options);
   }

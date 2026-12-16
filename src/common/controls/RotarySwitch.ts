@@ -17,9 +17,9 @@ import { DerivedProperty, NumberProperty, Property, type TProperty, type TReadOn
 import { clamp, Range, roundSymmetric, Vector2 } from "scenerystack/dot";
 import { optionize } from "scenerystack/phet-core";
 import { Circle, DragListener, Line, Node, type NodeOptions, Text, type TPaint, VBox } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
 import { AccessibleSlider, type AccessibleSliderOptions } from "scenerystack/sun";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
+import { FONTS, SPACING } from "../OscilloscopeViewConstants.js";
 import { KNOB_SWEEP_RADIANS, knobAngleFromCenter, unwrapAngleDelta } from "./KnobDragListener.js";
 
 const SWEEP_DEGREES = 270;
@@ -149,7 +149,7 @@ export class RotarySwitch<T> extends AccessibleSliderNode {
     if (captionStringProperty) {
       labelChildren.push(
         new Text(captionStringProperty, {
-          font: new PhetFont(11),
+          font: FONTS.CAPTION,
           fill: textFill,
           maxWidth: radius * 3.4,
         }),
@@ -157,12 +157,12 @@ export class RotarySwitch<T> extends AccessibleSliderNode {
     }
     labelChildren.push(
       new Text(readoutStringProperty, {
-        font: new PhetFont({ size: 12, weight: "bold" }),
+        font: FONTS.LABEL_BOLD,
         fill: readoutFill,
         maxWidth: radius * 3.6,
       }),
     );
-    this.addChild(new VBox({ spacing: 3, children: labelChildren }));
+    this.addChild(new VBox({ spacing: SPACING.CONTROL_CAPTION, children: labelChildren }));
 
     // ── Keep the model value, index, and pointer in sync ──────────────────────
     let syncing = false;

@@ -13,10 +13,11 @@
 
 import { DerivedProperty } from "scenerystack/axon";
 import { Text, VBox } from "scenerystack/scenery";
-import { NumberControl, PhetFont } from "scenerystack/scenery-phet";
+import { NumberControl } from "scenerystack/scenery-phet";
 import { Checkbox } from "scenerystack/sun";
 import type { Tandem } from "scenerystack/tandem";
 import { LIGHT_SURFACE_TEXT_FILL } from "../common/OscilloscopeButtonOptions.js";
+import { FONTS, SPACING } from "../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../i18n/StringManager.js";
 import OscilloscopeColors from "../OscilloscopeColors.js";
 import { FG_NOISE_AMPLITUDE_RANGE } from "../OscilloscopeConstants.js";
@@ -28,20 +29,20 @@ export class OscilloscopePreferencesNode extends VBox {
     const prefStrings = StringManager.getInstance().getPreferences();
 
     const header = new Text(prefStrings.titleStringProperty, {
-      font: new PhetFont({ size: 18, weight: "bold" }),
+      font: FONTS.DIALOG_TITLE,
       fill: LIGHT_SURFACE_TEXT_FILL,
     });
 
     const checkboxOptions = {
       checkboxColor: LIGHT_SURFACE_TEXT_FILL,
       checkboxColorBackground: OscilloscopeColors.controlSurfaceColorProperty,
-      spacing: 8,
+      spacing: SPACING.PANEL_ROW,
     };
 
     const showMeasurementsCheckbox = new Checkbox(
       preferencesModel.showMeasurementsProperty,
       new Text(prefStrings.showMeasurementsStringProperty, {
-        font: new PhetFont(14),
+        font: FONTS.BODY,
         fill: LIGHT_SURFACE_TEXT_FILL,
       }),
       {
@@ -53,7 +54,7 @@ export class OscilloscopePreferencesNode extends VBox {
     const noiseCheckbox = new Checkbox(
       preferencesModel.noiseEnabledProperty,
       new Text(prefStrings.noiseStringProperty, {
-        font: new PhetFont(14),
+        font: FONTS.BODY,
         fill: LIGHT_SURFACE_TEXT_FILL,
       }),
       {
@@ -70,10 +71,10 @@ export class OscilloscopePreferencesNode extends VBox {
       {
         enabledProperty: new DerivedProperty([preferencesModel.noiseEnabledProperty], (on) => on),
         delta: 0.05,
-        titleNodeOptions: { font: new PhetFont(13), fill: LIGHT_SURFACE_TEXT_FILL },
+        titleNodeOptions: { font: FONTS.CONTROL, fill: LIGHT_SURFACE_TEXT_FILL },
         numberDisplayOptions: {
           decimalPlaces: 2,
-          textOptions: { font: new PhetFont(13), fill: LIGHT_SURFACE_TEXT_FILL },
+          textOptions: { font: FONTS.CONTROL, fill: LIGHT_SURFACE_TEXT_FILL },
           backgroundFill: OscilloscopeColors.controlSurfaceColorProperty,
         },
         // Dark thumb so it stays readable on the always-white dialog in either profile.
@@ -84,7 +85,7 @@ export class OscilloscopePreferencesNode extends VBox {
 
     super({
       align: "left",
-      spacing: 12,
+      spacing: SPACING.CLUSTER,
       children: [header, showMeasurementsCheckbox, noiseCheckbox, noiseAmplitudeControl],
     });
   }

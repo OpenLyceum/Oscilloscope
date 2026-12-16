@@ -123,6 +123,7 @@ that constraint directly so the override does not come back.
 |---|---|
 | `src/OscilloscopeColors.ts` | All `ProfileColorProperty` instances (incl. CRT phosphor / graticule colors) |
 | `src/OscilloscopeConstants.ts` | Named numeric constants (display geometry, generator & scope ranges/steps) |
+| `src/common/OscilloscopeViewConstants.ts` | Shared view fonts, spacings, margins, and corner radii |
 | `src/OscilloscopeNamespace.ts` | Namespace for color property names |
 | `src/i18n/StringManager.ts` | Singleton localized string accessor |
 | `src/oscilloscope-screen/OscilloscopeScreen.ts` | Screen wrapper (threads show-measurements + noise preferences to view/model) |

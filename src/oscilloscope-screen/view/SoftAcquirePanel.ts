@@ -12,6 +12,7 @@ import { HBox, type Node, VBox } from "scenerystack/scenery";
 import { PanelButton } from "../../common/controls/PanelButton.js";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { OscilloscopePanel } from "../../common/OscilloscopePanel.js";
+import { MARGINS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
@@ -127,26 +128,29 @@ export class SoftAcquirePanel extends OscilloscopePanel {
 
     const softKeyGrid = new VBox({
       align: "center",
-      spacing: 6,
+      spacing: SPACING.BUTTON_ROW,
       children: [
-        new HBox({ spacing: 6, children: [cursorButton, measureButton, helpButton] }),
-        new HBox({ spacing: 6, children: [persistButton, exportCsvButton, exportImageButton] }),
+        new HBox({ spacing: SPACING.BUTTON_ROW, children: [cursorButton, measureButton, helpButton] }),
+        new HBox({ spacing: SPACING.BUTTON_ROW, children: [persistButton, exportCsvButton, exportImageButton] }),
       ],
     });
 
     const acquireColumn = new VBox({
       align: "center",
-      spacing: 6,
+      spacing: SPACING.BUTTON_ROW,
       children: [runStopButton, singleButton, autosetButton],
     });
 
     const body = new HBox({
       align: "top",
-      spacing: 12,
+      spacing: SPACING.CLUSTER,
       children: [softKeyGrid, acquireColumn],
     });
 
-    super(withSectionHeader(acq.titleStringProperty, body, { bag }), { xMargin: 10, yMargin: 8 });
+    super(withSectionHeader(acq.titleStringProperty, body, { bag }), {
+      xMargin: MARGINS.COMPACT_PANEL_X,
+      yMargin: MARGINS.COMPACT_PANEL_Y,
+    });
 
     this.controlsInOrder = [
       cursorButton,

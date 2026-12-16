@@ -30,6 +30,7 @@ import type { Node } from "scenerystack/scenery";
 import { Panel, type PanelOptions } from "scenerystack/sun";
 import OscilloscopeColors from "../OscilloscopeColors.js";
 import { PANEL_CORNER_RADIUS } from "../OscilloscopeConstants.js";
+import { MARGINS } from "./OscilloscopeViewConstants.js";
 
 export type OscilloscopePanelOptions = PanelOptions;
 
@@ -40,8 +41,8 @@ export class OscilloscopePanel extends Panel {
         fill: OscilloscopeColors.panelBackgroundColorProperty,
         stroke: OscilloscopeColors.panelBorderColorProperty,
         cornerRadius: PANEL_CORNER_RADIUS,
-        xMargin: 12,
-        yMargin: 10,
+        xMargin: MARGINS.PANEL_X,
+        yMargin: MARGINS.PANEL_Y,
       },
       providedOptions,
     );

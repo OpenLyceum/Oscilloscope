@@ -12,6 +12,7 @@ import { RotaryKnob } from "../../common/controls/RotaryKnob.js";
 import { RotarySwitch } from "../../common/controls/RotarySwitch.js";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { OscilloscopePanel } from "../../common/OscilloscopePanel.js";
+import { MARGINS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import {
   SCOPE_DELAY_RANGE,
@@ -111,15 +112,22 @@ export class HorizontalControlPanel extends OscilloscopePanel {
 
     const body = new VBox({
       align: "left",
-      spacing: 8,
+      spacing: SPACING.PANEL_ROW,
       children: [
-        new HBox({ spacing: 12, align: "top", children: [positionKnob, timeSwitch] }),
-        new HBox({ spacing: 8, children: [magButton, xyButton] }),
-        new HBox({ spacing: 10, align: "top", children: [delayedModeSwitch, delayKnob, delayedTimeSwitch] }),
+        new HBox({ spacing: SPACING.CLUSTER, align: "top", children: [positionKnob, timeSwitch] }),
+        new HBox({ spacing: SPACING.PANEL_ROW, children: [magButton, xyButton] }),
+        new HBox({
+          spacing: SPACING.GROUP_ROW,
+          align: "top",
+          children: [delayedModeSwitch, delayKnob, delayedTimeSwitch],
+        }),
       ],
     });
 
-    super(withSectionHeader(h.titleStringProperty, body, { bag }), { xMargin: 10, yMargin: 8 });
+    super(withSectionHeader(h.titleStringProperty, body, { bag }), {
+      xMargin: MARGINS.COMPACT_PANEL_X,
+      yMargin: MARGINS.COMPACT_PANEL_Y,
+    });
 
     this.bag = bag;
     this.bag.own(

@@ -10,8 +10,8 @@
 import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import type { Vector2 } from "scenerystack/dot";
 import { Circle, FireListener, Node, type NodeOptions, Text, type TPaint, VBox } from "scenerystack/scenery";
-import { PhetFont } from "scenerystack/scenery-phet";
 import { DisposalBag } from "../../common/DisposalBag.js";
+import { FONTS, SPACING } from "../../common/OscilloscopeViewConstants.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 
 export type BncJackNodeOptions = {
@@ -65,7 +65,7 @@ export class BncJackNode extends Node {
     body.touchArea = body.localBounds.dilated(14);
 
     const label = new Text(options.labelStringProperty, {
-      font: new PhetFont({ size: 11, weight: "bold" }),
+      font: FONTS.CAPTION_BOLD,
       fill: OscilloscopeColors.textColorProperty,
       maxWidth: radius * 4,
     });
@@ -74,7 +74,7 @@ export class BncJackNode extends Node {
       options.accessibleHelpText === undefined ? {} : { accessibleHelpText: options.accessibleHelpText };
 
     super({
-      children: [new VBox({ spacing: 3, children: [body, label] })],
+      children: [new VBox({ spacing: SPACING.CONTROL_CAPTION, children: [body, label] })],
       cursor: options.cursor ?? "pointer",
       tagName: "button",
       accessibleName: options.accessibleName,
