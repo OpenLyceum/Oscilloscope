@@ -22,7 +22,6 @@
   "source": {
     "title": "Microphone",
     "functionGenerator": "Générateur",
-    "audio": "Microphone",
     "status": {
       "idle": "Microphone éteint",
       "requesting": "Demande du microphone…",
@@ -45,7 +44,6 @@
     "position": "Position",
     "coupling": "Couplage",
     "invert": "Inverser",
-    "channelOn": "Act.",
     "dc": "CC",
     "ac": "CA",
     "gnd": "MASSE"
@@ -97,7 +95,6 @@
     "persistence": "Persist.",
     "cursors": "Curseur",
     "measure": "Mesurer",
-    "help": "Aide",
     "lab": "Labo",
     "exportCsv": "Enreg. CSV",
     "exportImage": "Enreg. PNG",
@@ -198,7 +195,6 @@
       "fft": "Affichage du spectre FFT",
       "cursors": "Activer les curseurs de mesure",
       "measure": "Activer les mesures à l'écran",
-      "help": "Ouvrir l'aide clavier",
       "lab": "Ouvrir les activités de laboratoire",
       "cursorTime1": "Curseur de temps ou de fréquence 1",
       "cursorTime2": "Curseur de temps ou de fréquence 2",

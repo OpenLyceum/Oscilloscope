@@ -22,7 +22,6 @@
   "source": {
     "title": "Micrófono",
     "functionGenerator": "Generador",
-    "audio": "Micrófono",
     "status": {
       "idle": "Micrófono apagado",
       "requesting": "Solicitando micrófono…",
@@ -45,7 +44,6 @@
     "position": "Posición",
     "coupling": "Acoplamiento",
     "invert": "Invertir",
-    "channelOn": "Enc.",
     "dc": "CC",
     "ac": "CA",
     "gnd": "TIERRA"
@@ -97,7 +95,6 @@
     "persistence": "Persist.",
     "cursors": "Cursor",
     "measure": "Medir",
-    "help": "Ayuda",
     "lab": "Lab",
     "exportCsv": "Guardar CSV",
     "exportImage": "Guardar PNG",
@@ -198,7 +195,6 @@
       "fft": "Pantalla de espectro FFT",
       "cursors": "Alternar los cursores de medición",
       "measure": "Alternar las mediciones en pantalla",
-      "help": "Abrir la ayuda de teclado",
       "lab": "Abrir las actividades de laboratorio",
       "cursorTime1": "Cursor de tiempo o frecuencia 1",
       "cursorTime2": "Cursor de tiempo o frecuencia 2",

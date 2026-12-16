@@ -22,7 +22,6 @@
   "source": {
     "title": "Microphone",
     "functionGenerator": "Generator",
-    "audio": "Microphone",
     "status": {
       "idle": "Microphone off",
       "requesting": "Requesting microphone…",
@@ -45,7 +44,6 @@
     "position": "Position",
     "coupling": "Coupling",
     "invert": "Invert",
-    "channelOn": "On",
     "dc": "DC",
     "ac": "AC",
     "gnd": "GND"
@@ -97,7 +95,6 @@
     "persistence": "Persist",
     "cursors": "Cursor",
     "measure": "Measure",
-    "help": "Help",
     "lab": "Lab",
     "exportCsv": "Save CSV",
     "exportImage": "Save PNG",
@@ -198,7 +195,6 @@
       "fft": "FFT spectrum display",
       "cursors": "Toggle measurement cursors",
       "measure": "Toggle on-screen measurements",
-      "help": "Open keyboard help",
       "lab": "Open lab activities",
       "cursorTime1": "Time or frequency cursor 1",
       "cursorTime2": "Time or frequency cursor 2",
