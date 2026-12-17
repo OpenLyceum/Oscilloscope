@@ -265,9 +265,7 @@ Sim-specific notes:
 
 ## Compliance carve-outs
 
-Baton's compliance check passes. Documented deviations:
-
-- `memory-leak:VerticalControlPanelColumn`: file-private column; dispose covered by `VerticalControlPanel` leak tests.
+None. This sim follows the template, the compliance audit and the skill probes without approved deviations.
 
 ## Testing
 

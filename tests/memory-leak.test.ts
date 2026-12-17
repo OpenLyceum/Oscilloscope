@@ -38,6 +38,8 @@ import { TriggerControlPanel } from "../src/oscilloscope-screen/view/TriggerCont
 import { VerticalControlPanel } from "../src/oscilloscope-screen/view/VerticalControlPanel.js";
 import { describeDisposalLeaks, forceGC } from "./helpers/memoryLeak.js";
 
+// memory-leak-covers: VerticalControlPanelColumn (file-private; VerticalControlPanel disposes both columns)
+
 function createAndDisposeTimeModel(): WeakRef<object> {
   const model = new TimeModel();
   const ref = new WeakRef<object>(model);
