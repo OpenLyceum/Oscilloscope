@@ -17,7 +17,7 @@ import { LAB_ACTIVITIES, type LabActivityId } from "./labActivities.js";
 
 export class LabActivitiesDialog extends Dialog {
   public constructor(model: OscilloscopeModel, onApplied: () => void) {
-    const labs = StringManager.getInstance().getLabs();
+    const labs = StringManager.getInstance().getLabStrings();
 
     const titleFor = (id: LabActivityId) => {
       switch (id) {

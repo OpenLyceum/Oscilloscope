@@ -86,7 +86,7 @@ function createAndDisposeCursorNode(model: OscilloscopeModel): WeakRef<object> {
  * Text children at all, so it exercises none of the listeners a real one carries.
  */
 function createAndDisposeRotaryKnob(valueProperty: NumberProperty): WeakRef<object> {
-  const vertical = StringManager.getInstance().getVertical();
+  const vertical = StringManager.getInstance().getVerticalStrings();
   const knob = new RotaryKnob(valueProperty, new Range(0, 10), {
     captionStringProperty: vertical.positionStringProperty,
     valueStringProperty: vertical.voltsPerDivisionStringProperty,
@@ -97,7 +97,7 @@ function createAndDisposeRotaryKnob(valueProperty: NumberProperty): WeakRef<obje
 }
 
 function createAndDisposeRotarySwitch(valueProperty: NumberProperty): WeakRef<object> {
-  const vertical = StringManager.getInstance().getVertical();
+  const vertical = StringManager.getInstance().getVerticalStrings();
   const items = [
     { value: 0, stringProperty: vertical.dcStringProperty },
     { value: 1, stringProperty: vertical.acStringProperty },
@@ -122,7 +122,7 @@ function createAndDisposePatchLayer(model: OscilloscopeModel): WeakRef<object> {
 function createAndDisposeBncJack(model: OscilloscopeModel): WeakRef<object> {
   const connectedProperty = new DerivedProperty([model.ch1.inputProperty], (input) => input !== "none");
   const jack = new BncJackNode({
-    labelStringProperty: StringManager.getInstance().getPatch().ch1BncStringProperty,
+    labelStringProperty: StringManager.getInstance().getPatchStrings().ch1BncStringProperty,
     connectedProperty,
     accessibleName: "CH1",
     onActivate: () => model.disconnectChannel(1),

@@ -21,7 +21,7 @@ import { roundSymmetric, toFixed } from "scenerystack/dot";
 import { StringUtils } from "scenerystack/phetcommon";
 import { StringManager } from "../../i18n/StringManager.js";
 
-const units = StringManager.getInstance().getUnits();
+const units = StringManager.getInstance().getUnitStrings();
 
 /** Every string the formatters read; list these as dependencies of a derived label. */
 export const UNIT_STRING_PROPERTIES: readonly TReadOnlyProperty<string>[] = [

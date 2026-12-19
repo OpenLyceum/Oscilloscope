@@ -190,9 +190,9 @@ export class SignalGeneratorPanel extends OscilloscopePanel {
   public constructor(model: OscilloscopeModel, options: SignalGeneratorPanelOptions) {
     const bag = new DisposalBag();
     const strings = StringManager.getInstance();
-    const g = strings.getGenerator();
-    const src = strings.getSource();
-    const controls = strings.getA11yStrings().controls;
+    const g = strings.getGeneratorStrings();
+    const src = strings.getSourceStrings();
+    const controls = strings.getSimA11yStrings().controls;
     const fg = model.functionGenerator;
 
     const waveformComboBox = new ComboBox(

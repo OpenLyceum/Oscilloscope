@@ -194,7 +194,7 @@ export class OscilloscopeScreenView extends ScreenView {
     const patchLayer = new PatchCableLayer({ model, coordinateFrame: this });
     this.patchLayer = patchLayer;
 
-    const responses = StringManager.getInstance().getA11yStrings().responses;
+    const responses = StringManager.getInstance().getSimA11yStrings().responses;
     const softAcquirePanel = new SoftAcquirePanel(model, {
       showMeasurementsProperty,
       onSingle: () => {
@@ -511,7 +511,7 @@ export class OscilloscopeScreenView extends ScreenView {
     this.redraw();
     this.patchLayer.redrawWires();
     this.addAccessibleContextResponse(
-      StringManager.getInstance().getA11yStrings().responses.autosetAppliedStringProperty,
+      StringManager.getInstance().getSimA11yStrings().responses.autosetAppliedStringProperty,
     );
   }
 

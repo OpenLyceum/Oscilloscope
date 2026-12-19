@@ -17,6 +17,15 @@
  * 2. Add the same key + translated value to ALL other locale files
  *    (TypeScript will show an error here if any locale is missing a key)
  * 3. Expose the new StringProperty via a new getter method below
+ *
+ * ── JSON and getter layout (fleet standard, see Baton CONVENTIONS.md §4) ──────
+ * Top-level keys, in order: "title", "screens", domain groups, "a11y", "preferences".
+ * Accessibility text is nested per screen: "a11y.<screenKey>" matches "screens.<screenKey>";
+ * text shared by several screens goes in "a11y.common".
+ * Getters: getTitleStringProperty, getScreenNames, getA11yStrings (whole a11y tree),
+ * get<Screen>A11yStrings (one screen), getPreferences, and get<Group>Strings for every
+ * other top-level group. Fill {{placeholders}} with PatternStringProperty or
+ * StringUtils.fillIn, never String.replace.
  */
 
 import type { ReadOnlyProperty } from "scenerystack/axon";
@@ -85,64 +94,65 @@ export class StringManager {
   }
 
   /** Function-generator control labels and waveform names. */
-  public getGenerator() {
+  public getGeneratorStrings() {
     return stringProperties.generator;
   }
 
   /** Signal-source selector labels and microphone status messages. */
-  public getSource() {
+  public getSourceStrings() {
     return stringProperties.source;
   }
 
   /** BNC / patch-cable jack labels. */
-  public getPatch() {
+  public getPatchStrings() {
     return stringProperties.patch;
   }
 
   /** Per-channel vertical control labels (volts/div, position, coupling, …). */
-  public getVertical() {
+  public getVerticalStrings() {
     return stringProperties.vertical;
   }
 
   /** Horizontal timebase control labels (time/div, position, ×10, X-Y). */
-  public getHorizontal() {
+  public getHorizontalStrings() {
     return stringProperties.horizontal;
   }
 
   /** Trigger control labels (source, level, slope, mode). */
-  public getTrigger() {
+  public getTriggerStrings() {
     return stringProperties.trigger;
   }
 
   /** CRT display control labels (intensity, focus, beam find). */
-  public getDisplay() {
+  public getDisplayStrings() {
     return stringProperties.display;
   }
 
   /** Acquisition / display control labels (run/stop, single, autoset, math, …). */
-  public getAcquisition() {
+  public getAcquisitionStrings() {
     return stringProperties.acquisition;
   }
 
   /** On-screen measurement-readout labels. */
-  public getMeasurements() {
+  public getMeasurementsStrings() {
     return stringProperties.measurements;
   }
 
   /** Unit patterns (`{{value}} Hz`, …) and the locale's decimal separator. */
-  public getUnits() {
+  public getUnitStrings() {
     return stringProperties.units;
   }
 
   /** Guided lab-activity dialog strings. */
-  public getLabs() {
+  public getLabStrings() {
     return stringProperties.labs;
   }
 
   /**
    * Accessibility (Interactive Description) StringProperties.
    *
-   * Returns the reactive `a11y` string tree used by the parallel DOM:
+   * Returns the whole reactive `a11y` string tree, one group per screen. The `a11y.sim`
+   * group (see {@link getSimA11yStrings}) is used by the parallel DOM:
    *   - `screenSummary.*` — play-area / control-area overview and an interaction
    *     hint, read by `OscilloscopeScreenSummaryContent`.
    *   - `currentDetails.*` — the pattern strings `OscilloscopeScreenSummaryContent`
@@ -152,6 +162,14 @@ export class StringManager {
    */
   public getA11yStrings() {
     return stringProperties.a11y;
+  }
+
+  /**
+   * The Sim screen's `a11y.sim` group (screen summary, current details, control
+   * names and responses), read by the screen's views.
+   */
+  public getSimA11yStrings() {
+    return stringProperties.a11y.sim;
   }
 
   /**

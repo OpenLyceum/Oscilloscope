@@ -33,8 +33,8 @@ function describeChannelInput(
 export class OscilloscopeScreenSummaryContent extends ScreenSummaryContent {
   public constructor(model: OscilloscopeModel) {
     const strings = StringManager.getInstance();
-    const a11y = strings.getA11yStrings();
-    const fgStrings = strings.getGenerator();
+    const a11y = strings.getSimA11yStrings();
+    const fgStrings = strings.getGeneratorStrings();
     const details = a11y.currentDetails;
     const fg = model.functionGenerator;
 

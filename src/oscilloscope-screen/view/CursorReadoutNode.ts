@@ -41,7 +41,7 @@ export class CursorReadoutNode extends Rectangle {
 
   public constructor(measurements: CursorMeasurements, visibleProperty: TReadOnlyProperty<boolean>) {
     const bag = new DisposalBag();
-    const m = StringManager.getInstance().getMeasurements();
+    const m = StringManager.getInstance().getMeasurementsStrings();
 
     const text = (property: TReadOnlyProperty<string>): Text => {
       const node = new Text(property, { font: READOUT_FONT, fill: OscilloscopeColors.cursorColorProperty });

@@ -71,8 +71,8 @@ export class PatchCableLayer extends Node {
     this.coordinateFrame = options.coordinateFrame;
 
     const strings = StringManager.getInstance();
-    const patch = strings.getPatch();
-    const a11y = strings.getA11yStrings().controls;
+    const patch = strings.getPatchStrings();
+    const a11y = strings.getSimA11yStrings().controls;
     const model = options.model;
 
     const connectedTo = (jack: SignalJack) => {

@@ -30,8 +30,8 @@ export class DisplayControlPanel extends OscilloscopePanel {
   public constructor(model: OscilloscopeModel) {
     const bag = new DisposalBag();
     const strings = StringManager.getInstance();
-    const d = strings.getDisplay();
-    const a11y = strings.getA11yStrings().controls;
+    const d = strings.getDisplayStrings();
+    const a11y = strings.getSimA11yStrings().controls;
 
     const intensityReadout = derivedString(model.intensityProperty, formatPercent);
     const intensityKnob = new RotaryKnob(model.intensityProperty, SCOPE_INTENSITY_RANGE, {
