@@ -263,7 +263,7 @@ export class OscilloscopeDisplayNode extends Node {
       cursor: "ns-resize",
       tagName: "div",
       focusable: true,
-      accessibleName: StringManager.getInstance().getA11yStrings().controls.triggerLevelStringProperty,
+      accessibleName: StringManager.getInstance().getSimA11yStrings().controls.triggerLevelStringProperty,
     });
     const triggerDragListener = new DragListener({
       drag: (event) => {
@@ -299,7 +299,7 @@ export class OscilloscopeDisplayNode extends Node {
     // ── Draggable measurement cursors (two time, two voltage) ─────────────────
     // Each is an AccessibleSlider, so the Δt / 1÷Δt / ΔV measurement is reachable
     // by keyboard and not only by pointer dragging.
-    const cursorNames = StringManager.getInstance().getA11yStrings().controls;
+    const cursorNames = StringManager.getInstance().getSimA11yStrings().controls;
     this.cursorsInOrder = [
       new MeasurementCursorNode(model.cursorTime1Property, CURSOR_TIME_RANGE, "time", {
         accessibleName: cursorNames.cursorTime1StringProperty,

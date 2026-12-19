@@ -30,8 +30,8 @@ export class TriggerControlPanel extends OscilloscopePanel {
   public constructor(model: OscilloscopeModel) {
     const bag = new DisposalBag();
     const strings = StringManager.getInstance();
-    const t = strings.getTrigger();
-    const a11y = strings.getA11yStrings().controls;
+    const t = strings.getTriggerStrings();
+    const a11y = strings.getSimA11yStrings().controls;
     const trigger = model.trigger;
 
     const sourceSwitch = new RotarySwitch(

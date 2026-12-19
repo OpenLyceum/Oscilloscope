@@ -48,10 +48,10 @@ export class VerticalControlPanel extends OscilloscopePanel {
   public constructor(model: OscilloscopeModel, options: VerticalControlPanelOptions) {
     const bag = new DisposalBag();
     const strings = StringManager.getInstance();
-    const v = strings.getVertical();
-    const trig = strings.getTrigger();
-    const acq = strings.getAcquisition();
-    const a11y = strings.getA11yStrings().controls;
+    const v = strings.getVerticalStrings();
+    const trig = strings.getTriggerStrings();
+    const acq = strings.getAcquisitionStrings();
+    const a11y = strings.getSimA11yStrings().controls;
 
     const column1 = new VerticalControlPanelColumn(
       model.ch1,
@@ -185,7 +185,7 @@ class VerticalControlPanelColumn extends VBox {
   ) {
     const bag = new DisposalBag();
     const strings = StringManager.getInstance();
-    const v = strings.getVertical();
+    const v = strings.getVerticalStrings();
 
     const positionReadoutProperty = derivedString(channel.positionProperty, formatDivisions);
     const positionKnob = new RotaryKnob(channel.positionProperty, SCOPE_POSITION_RANGE, {

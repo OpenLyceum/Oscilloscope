@@ -33,8 +33,8 @@ export class HorizontalControlPanel extends OscilloscopePanel {
   public constructor(model: OscilloscopeModel) {
     const bag = new DisposalBag();
     const strings = StringManager.getInstance();
-    const h = strings.getHorizontal();
-    const a11y = strings.getA11yStrings().controls;
+    const h = strings.getHorizontalStrings();
+    const a11y = strings.getSimA11yStrings().controls;
 
     const positionReadoutProperty = derivedString(model.horizontalPositionProperty, formatDivisions);
     const positionKnob = new RotaryKnob(model.horizontalPositionProperty, SCOPE_HORIZONTAL_POSITION_RANGE, {

@@ -28,7 +28,7 @@ function renderedStrings(panel: TriggerControlPanel): string[] {
 
 describe("TriggerControlPanel slope label", () => {
   it("re-renders when the localized caption changes, not only the direction", () => {
-    const trigger = StringManager.getInstance().getTrigger();
+    const trigger = StringManager.getInstance().getTriggerStrings();
     const originalCaption = trigger.slopeStringProperty.value;
     const model = new OscilloscopeModel();
     const panel = new TriggerControlPanel(model);
@@ -51,7 +51,7 @@ describe("TriggerControlPanel slope label", () => {
   it("tracks the slope direction too", () => {
     const model = new OscilloscopeModel();
     const panel = new TriggerControlPanel(model);
-    const trigger = StringManager.getInstance().getTrigger();
+    const trigger = StringManager.getInstance().getTriggerStrings();
 
     model.trigger.slopeProperty.value = "falling";
     expect(renderedStrings(panel)).toContain(

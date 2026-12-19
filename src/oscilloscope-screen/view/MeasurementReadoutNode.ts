@@ -52,7 +52,7 @@ export class MeasurementReadoutNode extends Rectangle {
 
   public constructor(measurements: MeasurementProperties, showMeasurementsProperty: TReadOnlyProperty<boolean>) {
     const bag = new DisposalBag();
-    const m = StringManager.getInstance().getMeasurements();
+    const m = StringManager.getInstance().getMeasurementsStrings();
     const none = m.noneStringProperty;
 
     const valueText = (property: TReadOnlyProperty<string>): Text => {

@@ -246,7 +246,7 @@ Inherited from `SceneryStackTemplate`, which is the fleet's canonical accessibil
 three required layers are wired up: PDOM names on every interactive node, a live
 `OscilloscopeScreenSummaryContent` whose `currentDetailsContent` is a `DerivedProperty` over model
 state, and an explicit `pdomOrder` + `OscilloscopeKeyboardHelpContent`. A11y strings live under the
-`a11y` key in each locale JSON, exposed via `StringManager.getA11yStrings()`. Full convention and
+`a11y` key in each locale JSON, nested per screen (`a11y.sim`), exposed via `StringManager.getSimA11yStrings()` (whole tree: `getA11yStrings()`). Full convention and
 checklist: [Baton/ACCESSIBILITY.md](https://github.com/OpenLyceum/Baton/blob/main/ACCESSIBILITY.md).
 
 Sim-specific notes:

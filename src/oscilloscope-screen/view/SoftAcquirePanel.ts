@@ -35,8 +35,8 @@ export class SoftAcquirePanel extends OscilloscopePanel {
   public constructor(model: OscilloscopeModel, options: SoftAcquirePanelOptions) {
     const bag = new DisposalBag();
     const strings = StringManager.getInstance();
-    const acq = strings.getAcquisition();
-    const a11y = strings.getA11yStrings().controls;
+    const acq = strings.getAcquisitionStrings();
+    const a11y = strings.getSimA11yStrings().controls;
 
     // Left grid of gray soft-keys, sized to a common width so the columns align.
     const SOFT_KEY_WIDTH = 76;
