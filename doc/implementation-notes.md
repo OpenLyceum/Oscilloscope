@@ -29,7 +29,9 @@ src/common/             DisposalBag, OscilloscopePanel, OscilloscopeButtonOption
 src/preferences/        PreferencesModel / PreferencesNode / queryParameters
 ```
 
-## The sampling pipeline
+## Key design decisions
+
+### The sampling pipeline
 
 `OscilloscopeModel.refresh()` is the heart of the sim. The view calls it once per frame while
 running, and it rebuilds every trace buffer from scratch. There is no incremental state to keep in
@@ -148,34 +150,14 @@ teardown lives in child components, and `tests/memory-leak.test.ts` pins that co
 
 ## Testing
 
-Requires **Node ≥ 26**.
-
 | Path | Purpose |
 |---|---|
-| `vitest.config.ts` | `happy-dom`; `setupFiles: ["./tests/setup.ts"]`; `execArgv: ["--expose-gc"]` |
-| `tests/setup.ts` | Canvas/AudioContext mocks + `init()` before SceneryStack imports |
 | `tests/OscilloscopeModel.test.ts` | Sampling, coupling, trigger modes, clean-vs-displayed traces |
 | `tests/measurementUtils.test.ts` | Frequency-estimator accuracy; 1-2-5 step snapping |
 | `tests/Waveform.test.ts`, `tests/Spectrum.test.ts`, `tests/Trigger.test.ts`, `tests/Channel.test.ts`, `tests/FunctionGenerator.test.ts`, `tests/TimeModel.test.ts` | Pure model units (including `SpectrumScratch` reuse) |
 | `tests/AudioInput.test.ts` | Microphone capture geometry, trigger search, and timebase clamping against a stub `AnalyserNode`, plus no-mic flat-line behavior |
 | `tests/OscilloscopeScreenView.test.ts`, `tests/KnobDragListener.test.ts`, `tests/SignalGeneratorPanel.test.ts`, `tests/TriggerControlPanel.test.ts`, `tests/formatUnits.test.ts`, `tests/labActivities.test.ts` | View, control, formatting, and lab-preset suites |
-| `tests/memory-leak.test.ts` | WeakRef + `forceGC` dispose regression, models (including `Channel`) and view components |
-| `tests/soak/headless.soak.ts`, `tests/soak/browser.spec.ts` | Headless and browser memory soak suites (`npm run test:soak`) |
-| `tests/fuzz/fuzz.spec.ts` | Optional Playwright fuzz smoke via `?fuzz` (`npm run test:fuzz` / `test:fuzz:quick`) |
-| `tests/architecture.node-test.ts`, `tests/biome-plugins.node-test.ts` | Architecture and Biome plugin checks (`npm run test:architecture`) |
+| `tests/memory-leak.test.ts` | WeakRef + `forceGC` dispose regression across models (`OscilloscopeModel`, `Channel`) and view components |
 
 The numerics tests assert accuracy against known-good values, not just structure. Keep that style —
 the defects these tests cover were all invisible to structural assertions.
-
-Run `npm run lint && npm run check && npm run check:architecture && npm run check:unused && npm run build && npm test`.
-
-## Multi-screen simulations
-
-Single-screen today. To add screens see [SceneryStackTemplate `doc/multi-screen.md`](https://github.com/OpenLyceum/SceneryStackTemplate/blob/main/doc/multi-screen.md): per-screen folders
-mirroring `src/oscilloscope-screen/`, `StringManager` screen-name getters, an optional shared root
-model, a screen-icons module in `src/common/` (following the `{SimName}ScreenIcons.ts` convention)
-wired as `homeScreenIcon` / `navigationBarIcon`, and every screen registered in `main.ts`.
-
-## PWA
-
-After `npm run build`, the sim is installable offline via Workbox (`dist/manifest.webmanifest`).
