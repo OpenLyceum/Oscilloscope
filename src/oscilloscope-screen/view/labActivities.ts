@@ -4,7 +4,8 @@
  * Scripted classroom challenges that configure the scope and generator so a
  * student can practice a single bench skill (measure Vpp, get a Normal trigger,
  * find a harmonic, match a 90° Lissajous). Pure functions over the model — the
- * dialog just lists them and calls {@link apply}.
+ * dialog just lists them and calls {@link apply}. Each starts from a full reset, so no
+ * setting left over from earlier work can break it.
  */
 
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
@@ -22,7 +23,7 @@ export type LabActivity = {
  * CH1 on, DC, ×1 probe, Auto trigger, Y-T.
  */
 function applyMeasureVpp(model: OscilloscopeModel): void {
-  resetCommon(model);
+  model.reset();
   model.functionGenerator.waveformProperty.value = "square";
   model.functionGenerator.frequencyProperty.value = 200;
   model.functionGenerator.amplitudeProperty.value = 1;
@@ -39,17 +40,19 @@ function applyMeasureVpp(model: OscilloscopeModel): void {
  * until the student lowers the level onto the waveform.
  */
 function applyNormalTrigger(model: OscilloscopeModel): void {
-  resetCommon(model);
+  model.reset();
   model.functionGenerator.waveformProperty.value = "sine";
   model.functionGenerator.frequencyProperty.value = 200;
   model.functionGenerator.amplitudeProperty.value = 1;
   model.functionGenerator.offsetProperty.value = 0;
   model.ch1.voltsPerDivisionProperty.value = 0.5;
   model.timePerDivisionProperty.value = 0.001;
+  // Take one sweep of this signal first, so that is what the screen holds.
+  model.trigger.modeProperty.value = "auto";
+  model.refresh();
   model.trigger.modeProperty.value = "normal";
   model.trigger.slopeProperty.value = "rising";
   model.trigger.levelProperty.value = 1.5; // above ±1 V peaks → held until lowered
-  model.refresh();
 }
 
 /**
@@ -57,7 +60,7 @@ function applyNormalTrigger(model: OscilloscopeModel): void {
  * for the third harmonic with frequency cursors.
  */
 function applyThirdHarmonic(model: OscilloscopeModel): void {
-  resetCommon(model);
+  model.reset();
   model.functionGenerator.waveformProperty.value = "square";
   model.functionGenerator.frequencyProperty.value = 500;
   model.functionGenerator.amplitudeProperty.value = 1;
@@ -76,7 +79,7 @@ function applyThirdHarmonic(model: OscilloscopeModel): void {
  * Dual-channel X-Y with OUT B at 90° for a circle Lissajous figure.
  */
 function applyLissajous90(model: OscilloscopeModel): void {
-  resetCommon(model);
+  model.reset();
   model.functionGenerator.waveformProperty.value = "sine";
   model.functionGenerator.frequencyProperty.value = 200;
   model.functionGenerator.amplitudeProperty.value = 1;
@@ -86,32 +89,9 @@ function applyLissajous90(model: OscilloscopeModel): void {
   model.ch2.enabledProperty.value = true;
   model.ch1.voltsPerDivisionProperty.value = 0.5;
   model.ch2.voltsPerDivisionProperty.value = 0.5;
+  model.timePerDivisionProperty.value = 0.001; // two full cycles, so the figure closes
   model.displayModeProperty.value = "xy";
   model.trigger.modeProperty.value = "auto";
-}
-
-function resetCommon(model: OscilloscopeModel): void {
-  model.timer.isPlayingProperty.value = true;
-  model.displayModeProperty.value = "yt";
-  model.magnifyProperty.value = false;
-  model.horizontalPositionProperty.value = 0;
-  model.mathModeProperty.value = "off";
-  model.cursorsEnabledProperty.value = false;
-  model.persistenceProperty.value = false;
-  model.connectJack(1, "functionGeneratorA");
-  model.disconnectChannel(2);
-  model.ch1.enabledProperty.value = true;
-  model.ch2.enabledProperty.value = false;
-  model.ch1.couplingProperty.value = "DC";
-  model.ch2.couplingProperty.value = "DC";
-  model.ch1.invertedProperty.value = false;
-  model.ch2.invertedProperty.value = false;
-  model.ch1.probeProperty.value = 1;
-  model.ch2.probeProperty.value = 1;
-  model.ch1.positionProperty.value = 0;
-  model.ch2.positionProperty.value = 0;
-  model.trigger.sourceProperty.value = "ch1";
-  model.trigger.slopeProperty.value = "rising";
 }
 
 export const LAB_ACTIVITIES: readonly LabActivity[] = [

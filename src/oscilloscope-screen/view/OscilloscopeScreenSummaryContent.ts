@@ -12,6 +12,7 @@ import { Utterance } from "scenerystack/utterance-queue";
 import { StringManager } from "../../i18n/StringManager.js";
 import type { ChannelInput } from "../model/ChannelInput.js";
 import type { DisplayMode, OscilloscopeModel } from "../model/OscilloscopeModel.js";
+import { roundHertz } from "./formatUnits.js";
 
 function describeChannelInput(
   input: ChannelInput,
@@ -54,6 +55,8 @@ export class OscilloscopeScreenSummaryContent extends ScreenSummaryContent {
       },
     );
 
+    const roundedFrequencyProperty = new DerivedProperty([fg.frequencyProperty], roundHertz);
+
     // One PatternStringProperty per channel so {{channel}} is correct when both
     // BNCs are patched to the generator — a shared string already filled for
     // "whichever channel has FG" left the wrong number on the second channel.
@@ -62,20 +65,20 @@ export class OscilloscopeScreenSummaryContent extends ScreenSummaryContent {
       {
         channel: 1,
         waveform: waveformNameProperty,
-        frequency: fg.frequencyProperty,
+        frequency: roundedFrequencyProperty,
         amplitude: fg.amplitudeProperty,
       },
-      { decimalPlaces: { channel: 0, waveform: null, frequency: 0, amplitude: 2 } },
+      { decimalPlaces: { channel: 0, waveform: null, frequency: null, amplitude: 2 } },
     );
     const functionGeneratorDetailsCh2 = new PatternStringProperty(
       details.functionGeneratorStringProperty,
       {
         channel: 2,
         waveform: waveformNameProperty,
-        frequency: fg.frequencyProperty,
+        frequency: roundedFrequencyProperty,
         amplitude: fg.amplitudeProperty,
       },
-      { decimalPlaces: { channel: 0, waveform: null, frequency: 0, amplitude: 2 } },
+      { decimalPlaces: { channel: 0, waveform: null, frequency: null, amplitude: 2 } },
     );
 
     const unconnectedCh1 = new PatternStringProperty(
@@ -93,6 +96,7 @@ export class OscilloscopeScreenSummaryContent extends ScreenSummaryContent {
       [
         model.ch1.inputProperty,
         model.ch2.inputProperty,
+        model.ch2.enabledProperty,
         model.audioInput.statusProperty,
         functionGeneratorDetailsCh1,
         functionGeneratorDetailsCh2,
@@ -101,11 +105,11 @@ export class OscilloscopeScreenSummaryContent extends ScreenSummaryContent {
         unconnectedCh1,
         unconnectedCh2,
       ],
-      (ch1In, ch2In, status, fg1, fg2, audioActive, audioInactive, unc1, unc2) => {
+      (ch1In, ch2In, ch2Enabled, status, fg1, fg2, audioActive, audioInactive, unc1, unc2) => {
         const micActive = status === "active";
         const parts: string[] = [];
         parts.push(describeChannelInput(ch1In, fg1, audioActive, audioInactive, unc1, micActive));
-        if (ch2In !== "none" || model.ch2.enabledProperty.value) {
+        if (ch2In !== "none" || ch2Enabled) {
           parts.push(describeChannelInput(ch2In, fg2, audioActive, audioInactive, unc2, micActive));
         }
         return parts.join(" ");
@@ -150,6 +154,7 @@ export class OscilloscopeScreenSummaryContent extends ScreenSummaryContent {
       unconnectedCh2.dispose();
       functionGeneratorDetailsCh1.dispose();
       functionGeneratorDetailsCh2.dispose();
+      roundedFrequencyProperty.dispose();
       waveformNameProperty.dispose();
     });
   }

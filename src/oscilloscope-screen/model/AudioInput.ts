@@ -12,8 +12,9 @@
 
 import { StringUnionProperty } from "scenerystack/axon";
 import { roundSymmetric } from "scenerystack/dot";
-import { AUDIO_FFT_SIZE } from "../../OscilloscopeConstants.js";
+import { AC_COUPLING_TIME_CONSTANT, AUDIO_FFT_SIZE } from "../../OscilloscopeConstants.js";
 import OscilloscopeNamespace from "../../OscilloscopeNamespace.js";
+import type { Envelope } from "./Envelope.js";
 
 /** Lifecycle states of the microphone connection, in the order a user meets them. */
 const AUDIO_STATUSES = ["idle", "requesting", "active", "denied", "unsupported"] as const;
@@ -23,6 +24,40 @@ export type AudioStatus = (typeof AUDIO_STATUSES)[number];
 
 /** Minimal shape of the AudioContext constructor (standard or webkit-prefixed). */
 type AudioContextConstructor = new () => AudioContext;
+
+export type FillTraceOptions = {
+  /** How far the trigger point sits right of the screen center, in seconds. */
+  readonly horizontalShiftSeconds?: number;
+  /** Whether to remove DC and slow drift before triggering. */
+  readonly acCoupled?: boolean;
+  /** Filled with the lowest and highest microphone sample under each display column. */
+  readonly envelope?: Envelope;
+  /** Filled with `cleanWindowSeconds` of signal around the screen center. */
+  readonly clean?: Float32Array;
+  readonly cleanWindowSeconds?: number;
+};
+
+/**
+ * First-order high-pass modelling AC coupling, in place, at the microphone's own sample
+ * rate. The mean is removed first and the filter starts settled, so there is no ramp at
+ * the start of the buffer.
+ */
+function applyAcCoupling(samples: Float32Array, sampleRate: number): void {
+  let sum = 0;
+  for (const v of samples) {
+    sum += v;
+  }
+  const mean = sum / Math.max(1, samples.length);
+  const alpha = AC_COUPLING_TIME_CONSTANT / (AC_COUPLING_TIME_CONSTANT + 1 / sampleRate);
+  let previousInput = (samples[0] ?? 0) - mean;
+  let output = previousInput;
+  for (let i = 0; i < samples.length; i++) {
+    const input = (samples[i] ?? 0) - mean;
+    output = alpha * (output + input - previousInput);
+    samples[i] = output;
+    previousInput = input;
+  }
+}
 
 export class AudioInput {
   /** Current state of the microphone connection. */
@@ -62,6 +97,11 @@ export class AudioInput {
    */
   public get maxWindowSeconds(): number {
     return this.timeData.length / this.sampleRate;
+  }
+
+  /** Microphone samples per second. */
+  public get samplesPerSecond(): number {
+    return this.sampleRate;
   }
 
   private static getAudioContextConstructor(): AudioContextConstructor | undefined {
@@ -189,28 +229,35 @@ export class AudioInput {
     windowSeconds: number,
     level = 0,
     slope: "rising" | "falling" = "rising",
+    options: FillTraceOptions = {},
   ): boolean {
+    const { envelope, clean } = options;
     const analyser = this.analyser;
     if (!analyser) {
       out.fill(0);
+      clean?.fill(0);
+      envelope?.min.fill(0);
+      envelope?.max.fill(0);
       return false;
     }
 
     analyser.getFloatTimeDomainData(this.timeData);
+    if (options.acCoupled) {
+      applyAcCoupling(this.timeData, this.sampleRate);
+    }
     const total = this.timeData.length;
     const windowSamples = Math.min(total, Math.max(2, roundSymmetric(windowSeconds * this.sampleRate)));
 
-    // The crossing is centred on the display, so a usable trigger point needs half
-    // a window of samples behind it and half ahead. Searching that range — rather
-    // than a fixed slice of the front of the buffer — is what keeps the search span
-    // open as the window grows: the old bound went to zero once the window reached
-    // half the buffer, which silently refused every trigger (and so froze NORMAL and
-    // SINGLE) on exactly the slow sweeps the analyser can still fill.
-    const half = Math.floor(windowSamples / 2);
-    const searchFrom = Math.max(1, half);
-    const searchTo = Math.min(total - 1, total - windowSamples + half);
+    // The window starts `lead` samples before the crossing: half a window, plus the
+    // horizontal shift. Searching every crossing whose whole window fits in the buffer —
+    // rather than a fixed slice of its front — keeps the search open as the window grows,
+    // so NORMAL and SINGLE still trigger on the slowest sweeps the analyser can fill.
+    const lead =
+      Math.floor(windowSamples / 2) + roundSymmetric((options.horizontalShiftSeconds ?? 0) * this.sampleRate);
+    const searchFrom = Math.max(1, lead);
+    const searchTo = Math.min(total - 1, total - windowSamples + lead);
 
-    let start = half;
+    let start = lead;
     let triggered = false;
     for (let i = searchFrom; i <= searchTo; i++) {
       const prev = this.timeData[i - 1] ?? 0;
@@ -223,15 +270,36 @@ export class AudioInput {
       }
     }
 
-    // Read the window starting half a window before the crossing, as on a real
-    // scope. Indices are clamped, so a window longer than the acquisition memory
-    // simply repeats the edge samples rather than reading past the buffer.
-    const lastOut = out.length - 1;
-    const lastWin = windowSamples - 1;
+    // Indices are clamped, so a window longer than the acquisition memory simply repeats
+    // the edge samples rather than reading past the buffer.
+    const first = start - lead;
+    const sampleAt = (index: number): number => this.timeData[Math.max(0, Math.min(total - 1, index))] ?? 0;
+    const perColumn = (windowSamples - 1) / Math.max(1, out.length - 1);
     for (let j = 0; j < out.length; j++) {
-      const offset = lastOut === 0 ? 0 : roundSymmetric((j / lastOut) * lastWin);
-      const idx = start - half + offset;
-      out[j] = this.timeData[Math.max(0, Math.min(total - 1, idx))] ?? 0;
+      out[j] = sampleAt(first + roundSymmetric(j * perColumn));
+      if (envelope) {
+        let min = Number.POSITIVE_INFINITY;
+        let max = Number.NEGATIVE_INFINITY;
+        const to = first + roundSymmetric((j + 0.5) * perColumn);
+        for (let i = first + roundSymmetric((j - 0.5) * perColumn); i <= to; i++) {
+          const v = sampleAt(i);
+          min = Math.min(min, v);
+          max = Math.max(max, v);
+        }
+        envelope.min[j] = min;
+        envelope.max[j] = max;
+      }
+    }
+
+    if (clean) {
+      const center = first + (windowSamples - 1) / 2;
+      const span = Math.min(windowSamples - 1, (options.cleanWindowSeconds ?? windowSeconds) * this.sampleRate);
+      for (let j = 0; j < clean.length; j++) {
+        const position = center + (j / (clean.length - 1) - 0.5) * span;
+        const index = Math.floor(position);
+        const v = sampleAt(index);
+        clean[j] = v + (position - index) * (sampleAt(index + 1) - v);
+      }
     }
     return triggered;
   }

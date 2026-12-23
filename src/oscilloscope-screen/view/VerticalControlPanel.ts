@@ -96,12 +96,17 @@ export class VerticalControlPanel extends OscilloscopePanel {
       math: acq.mathStringProperty,
       mode: mathModeNameProperty,
     });
+    const mathAccessibleNameProperty = new PatternStringProperty(acq.mathModeLabelStringProperty, {
+      math: a11y.mathStringProperty,
+      mode: mathModeNameProperty,
+    });
     const mathActiveProperty = new DerivedProperty([model.mathModeProperty], (mode) => mode !== "off");
     const mathButton = new PanelButton({
       labelStringProperty: mathLabelProperty,
       indicatorProperty: mathActiveProperty,
       indicatorColor: OscilloscopeColors.mathTraceColorProperty,
-      accessibleName: a11y.mathStringProperty,
+      isToggle: false, // three states, named in the accessible name
+      accessibleName: mathAccessibleNameProperty,
       listener: () => {
         const i = MATH_MODES.indexOf(model.mathModeProperty.value);
         const next = MATH_MODES[(i + 1) % MATH_MODES.length];
@@ -159,6 +164,7 @@ export class VerticalControlPanel extends OscilloscopePanel {
       mathButton,
       fftButton,
       mathLabelProperty,
+      mathAccessibleNameProperty,
       mathModeNameProperty,
       mathActiveProperty,
       fftActiveProperty,

@@ -15,7 +15,13 @@ import { DisposalBag } from "../../common/DisposalBag.js";
 import { OscilloscopePanel } from "../../common/OscilloscopePanel.js";
 import { SPACING } from "../../common/OscilloscopeViewConstants.js";
 import { StringManager } from "../../i18n/StringManager.js";
-import { SCOPE_TRIGGER_HOLDOFF_RANGE, SCOPE_TRIGGER_LEVEL_RANGE } from "../../OscilloscopeConstants.js";
+import {
+  SCOPE_TRIGGER_HOLDOFF_RANGE,
+  SCOPE_TRIGGER_LEVEL_RANGE,
+  TRIGGER_LEVEL_KEYBOARD_STEP,
+  TRIGGER_LEVEL_PAGE_KEYBOARD_STEP,
+  TRIGGER_LEVEL_SHIFT_KEYBOARD_STEP,
+} from "../../OscilloscopeConstants.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
 import { TRIGGER_MODES, TRIGGER_SOURCES } from "../model/Trigger.js";
 import { derivedString, unionItems } from "./controlHelpers.js";
@@ -51,9 +57,9 @@ export class TriggerControlPanel extends OscilloscopePanel {
       captionStringProperty: t.levelStringProperty,
       valueStringProperty: levelReadoutProperty,
       accessibleName: a11y.triggerLevelStringProperty,
-      keyboardStep: 0.1,
-      shiftKeyboardStep: 0.01,
-      pageKeyboardStep: 1,
+      keyboardStep: TRIGGER_LEVEL_KEYBOARD_STEP,
+      shiftKeyboardStep: TRIGGER_LEVEL_SHIFT_KEYBOARD_STEP,
+      pageKeyboardStep: TRIGGER_LEVEL_PAGE_KEYBOARD_STEP,
     });
 
     // Every string this label interpolates has to be a dependency, including the
@@ -67,9 +73,13 @@ export class TriggerControlPanel extends OscilloscopePanel {
       slope: t.slopeStringProperty,
       direction: slopeDirectionProperty,
     });
+    const slopeAccessibleNameProperty = new PatternStringProperty(t.slopeLabelStringProperty, {
+      slope: a11y.triggerSlopeStringProperty,
+      direction: slopeDirectionProperty,
+    });
     const slopeButton = new PanelButton({
       labelStringProperty: slopeLabelProperty,
-      accessibleName: a11y.triggerSlopeStringProperty,
+      accessibleName: slopeAccessibleNameProperty,
       listener: () => {
         trigger.slopeProperty.value = trigger.slopeProperty.value === "rising" ? "falling" : "rising";
       },
@@ -117,6 +127,7 @@ export class TriggerControlPanel extends OscilloscopePanel {
       modeSwitch,
       holdoffKnob,
       slopeLabelProperty,
+      slopeAccessibleNameProperty,
       slopeDirectionProperty,
       levelReadoutProperty,
       holdoffReadoutProperty,

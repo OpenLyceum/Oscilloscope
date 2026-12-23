@@ -21,6 +21,9 @@ describe("formatUnits", () => {
   it("formats with a decimal point and English spacing in English", () => {
     expect(formatVoltage(2)).toBe("2.00 V");
     expect(formatFrequency(1500)).toBe("1.5 kHz");
+    expect(formatFrequency(440)).toBe("440 Hz");
+    expect(formatFrequency(1.4)).toBe("1.4 Hz");
+    expect(formatFrequency(0.2)).toBe("0.2 Hz");
     expect(formatTimePerDiv(0.0001)).toBe("100 µs/div");
     expect(formatPercent(0.5)).toBe("50%");
   });

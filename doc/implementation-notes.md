@@ -10,7 +10,8 @@ is [model.md](./model.md). Sim-specific conventions and pitfalls for AI assistan
 main.ts
   └─ OscilloscopeScreen             (Screen<OscilloscopeModel, OscilloscopeScreenView>)
        ├─ OscilloscopeModel          src/oscilloscope-screen/model/
-       │    ├─ FunctionGenerator     analytic signal source (voltageAt / cleanVoltageAt)
+       │    ├─ FunctionGenerator     analytic signal source; hands out immutable GeneratorSignals
+       │    ├─ ChannelCapture × 2    what each channel recorded on the last accepted sweep
        │    ├─ AudioInput            microphone via Web Audio AnalyserNode
        │    ├─ Channel × 2           volts/div, position, coupling, invert, on/off
        │    ├─ Trigger               source / level / slope / mode / armed
@@ -34,51 +35,55 @@ src/preferences/        PreferencesModel / PreferencesNode / queryParameters
 ### The sampling pipeline
 
 `OscilloscopeModel.refresh()` is the heart of the sim. The view calls it once per frame while
-running, and it rebuilds every trace buffer from scratch. There is no incremental state to keep in
-sync — a redraw is always a full resample — which is what makes the control behavior easy to reason
-about.
+running, and it records a complete new sweep each time. Order of operations, and why:
 
-Order of operations, and why:
-
-1. **Resolve the trigger first.** `computeTriggerOffset()` scans one signal period for the
-   level/slope crossing and interpolates it. It returns `number | null`; `null` means the comparator
+1. **Resolve the trigger first.** `computeCrossingOffset()` scans one signal period for the
+   level/slope crossing and bisects it. It returns `number | null`; `null` means the comparator
    never fired. This distinction is the whole basis of trigger-mode behavior, so it must not be
    collapsed to `0`.
-2. **Decide whether to sweep at all.** `auto` proceeds regardless (free-running from `t = 0`);
-   `normal` and `single` return early when untriggered, leaving the previous buffers untouched — the
-   frozen trace *is* the hold. `single` also holds while disarmed, so a completed capture stays on
-   screen instead of free-running. Taking the capture clears `trigger.armedProperty` and stops the
-   clock; arming happens both when SINGLE is selected and when `isPlayingProperty` goes true, so
-   pressing RUN after a capture waits for the next trigger rather than doing nothing visible.
-3. **Fill the buffers.** `fillFromGenerator()` writes two buffers per channel in one pass: the clean
-   waveform and the same value plus a noise sample. Evaluating the waveform once and adding noise on
-   top is cheaper than two evaluations and guarantees the two buffers describe the same signal.
-4. **Apply coupling** to both buffers with the *analytic* DC (`FunctionGenerator.meanVoltage`).
-5. **Derive the math trace** when the math mode is not off.
+2. **Decide whether to sweep at all.** `auto` proceeds regardless, from a start time that drifts while
+   the scope runs; `normal` and `single` return early when untriggered, leaving the previous captures
+   untouched — the frozen trace *is* the hold. `single` also holds while disarmed, so a completed
+   capture stays on screen instead of free-running. Taking the capture clears `trigger.armedProperty`,
+   stops the clock and fires `singleCapturedEmitter`; arming happens both when SINGLE is selected and
+   when `isPlayingProperty` goes true.
+3. **Record both channels** into their `ChannelCapture`s with one shared `SweepTiming`, shown or not.
+   Each keeps an immutable `GeneratorSignal`, so nothing changed afterwards can alter it.
+4. **Derive the math trace** from the two captures. Changing the math mode or an invert switch reruns
+   only this step, so both work on a stopped sweep.
+
+### Records and envelopes
+
+A capture holds a 560-sample noisy `trace` and a 4096-sample noiseless `clean` record. Normally both
+span the screen. When the sweep is too slow to give a cycle enough samples, each covers fewer cycles
+instead, and the Y-T trace is drawn from a min–max envelope across the full window. Envelopes and the
+noisy spectrum record are computed only when something draws them, then kept until the next sweep.
+While the microphone is patched, `trace` always spans the screen, because a voice does not repeat.
+
+The view draws a capture against the *current* time axis (`visitVisible()`), so a stopped sweep
+stretches and slides under the time/div and position knobs while its measurements stay put.
 
 ### Why two buffers per channel
 
-`ch1Buffer` is what the display draws; `ch1CleanBuffer` is what the measurements read. Vmax, Vmin and
+`trace` is what the display draws; `clean` is what the measurements read. Vmax, Vmin and
 Vpp are extreme-value statistics: added noise moves the maximum up and the minimum down, never the
 reverse, so measuring the displayed trace inflated Vpp by roughly the noise amplitude (~14% at the
 default noise setting). Noise is on by default, so this was the sim's out-of-the-box behavior.
 `OscilloscopeModel.test.ts` pins both traces.
 
-### Why AC coupling does not average the window
+### Why AC coupling is solved in closed form
 
-The obvious implementation — subtract the mean of the visible samples — is wrong for any waveform
-that is not symmetric about the trigger point. The window mean depends on how many cycles the
-current time/div happens to show, so a 20%-duty pulse's baseline visibly jumped whenever the timebase
-knob moved. `waveformMean()` gives each shape's exact per-period mean instead, so AC coupling is a
-fixed offset removal, matching the fixed high-pass of a real scope. The microphone path has no
-analytic DC available and still uses the window mean, which is acceptable because a mic signal is
-already centered near zero.
+Subtracting the mean of the visible samples is wrong for any waveform that is not symmetric about the
+trigger point, and running a digital filter over the screen's samples makes the result depend on
+time/div. `AcCoupling.ts` uses the exact periodic output of the high-pass instead. The trigger
+comparator reads the same function, so the level marker and the drawn trace agree down to 1 Hz. The
+microphone has no closed form and is filtered at its own sample rate, before the trigger search.
 
 ### The audio scratch buffer
 
 `AudioInput.fillTrace()` only discovers whether it triggered *as a side effect* of resampling. A held
 `normal`/`single` sweep must not have already overwritten the committed buffer, so the microphone
-path fills `audioScratchBuffer` first and copies it across only once the sweep is allowed to proceed.
+path fills scratch buffers first and copies it across only once the sweep is allowed to proceed.
 
 ## Rendering
 
@@ -111,8 +116,7 @@ trait, so the Δt / 1÷Δt / ΔV measurement is reachable by keyboard. Each curs
 with a transparent-filled `Rectangle` (`Color.TRANSPARENT`) hit target for generous pointer dragging
 without obscuring the CRT face. They own both their pointer `DragListener` and their keyboard
 behavior; both write the same model Property, so the two input paths cannot disagree. The
-trigger-level marker on the CRT is also focusable and keyboard-draggable via `KeyboardDragListener`
-(0.1 V steps, Shift for 0.01 V), sharing the same model Property as `TriggerControlPanel`'s level
+trigger-level marker on the CRT (`TriggerLevelMarkerNode`) works the same way, sharing the same model Property as `TriggerControlPanel`'s level
 knob. `TimeModel` (`src/common/TimeModel.ts`) is template-owned and configured via its options API
 (`new TimeModel({ initiallyPlaying: true })`).
 
@@ -124,8 +128,7 @@ its noise Properties (it does not when they are injected from preferences) and o
 the owned ones.
 
 On the view side, components that link outward collect their teardown in `src/common/DisposalBag.ts`
-and drain it in `dispose()`. `OscilloscopeDisplayNode` similarly keeps `disposeActions` (for
-Property links and input listeners) and `ownedChildren` (for the nodes it created), because Scenery
+and drain it in `dispose()`. `OscilloscopeDisplayNode` similarly keeps `ownedChildren` (for the nodes it created), because Scenery
 does **not** dispose a node's children and each child holds a listener on a sim-lifetime
 `ProfileColorProperty`. `tests/memory-leak.test.ts` constructs the view components against a model
 that outlives them, so a missed `unlink` keeps the component reachable and fails.
@@ -157,6 +160,7 @@ teardown lives in child components, and `tests/memory-leak.test.ts` pins that co
 | `tests/Waveform.test.ts`, `tests/Spectrum.test.ts`, `tests/Trigger.test.ts`, `tests/Channel.test.ts`, `tests/FunctionGenerator.test.ts`, `tests/TimeModel.test.ts` | Pure model units (including `SpectrumScratch` reuse) |
 | `tests/AudioInput.test.ts` | Microphone capture geometry, trigger search, and timebase clamping against a stub `AnalyserNode`, plus no-mic flat-line behavior |
 | `tests/OscilloscopeScreenView.test.ts`, `tests/KnobDragListener.test.ts`, `tests/SignalGeneratorPanel.test.ts`, `tests/TriggerControlPanel.test.ts`, `tests/formatUnits.test.ts`, `tests/labActivities.test.ts` | View, control, formatting, and lab-preset suites |
+| `tests/browser/front-panel.spec.ts` | Playwright: cable dragging, accessible values, states and names |
 | `tests/memory-leak.test.ts` | WeakRef + `forceGC` dispose regression across models (`OscilloscopeModel`, `Channel`) and view components |
 
 The numerics tests assert accuracy against known-good values, not just structure. Keep that style —

@@ -29,7 +29,8 @@ import {
   FG_PHASE_RANGE,
 } from "../../OscilloscopeConstants.js";
 import OscilloscopeNamespace from "../../OscilloscopeNamespace.js";
-import { WAVEFORMS, type Waveform, waveformMean, waveformSample } from "./Waveform.js";
+import { GeneratorSignal } from "./GeneratorSignal.js";
+import { WAVEFORMS, type Waveform, waveformSample } from "./Waveform.js";
 
 export class FunctionGenerator {
   /** The waveform shape currently being generated. */
@@ -144,13 +145,28 @@ export class FunctionGenerator {
   }
 
   /**
-   * The signal's exact DC component, in volts: the generator's offset plus the
-   * mean of the (amplitude-scaled) waveform shape. Used by AC coupling, which
-   * must remove the true DC rather than the mean of the visible window.
+   * A frozen copy of one output as a channel sees it. A capture keeps this, so later
+   * changes to the generator cannot alter a stopped or held sweep.
    */
-  public get meanVoltage(): number {
-    const shapeMean = waveformMean(this.waveformProperty.value, this.dutyCycleProperty.value);
-    return this.amplitudeProperty.value * shapeMean + this.offsetProperty.value;
+  public createSignal(phaseDegrees: number, acCoupled: boolean): GeneratorSignal {
+    return new GeneratorSignal({
+      waveform: this.waveformProperty.value,
+      frequency: this.frequencyProperty.value,
+      amplitude: this.amplitudeProperty.value,
+      offset: this.offsetProperty.value,
+      dutyCycle: this.dutyCycleProperty.value,
+      noiseAmplitude: this.noiseEnabledProperty.value ? this.noiseAmplitudeProperty.value : 0,
+      phaseDegrees,
+      acCoupled,
+    });
+  }
+
+  /** The lowest and highest noiseless output voltages. */
+  public get voltageExtremes(): { min: number; max: number } {
+    const amplitude = this.amplitudeProperty.value;
+    const offset = this.offsetProperty.value;
+    // The pulse rests at zero; every other waveform swings symmetrically.
+    return { min: this.waveformProperty.value === "pulse" ? offset : offset - amplitude, max: offset + amplitude };
   }
 
   public reset(): void {

@@ -53,4 +53,38 @@ describe("LAB_ACTIVITIES", () => {
     expect(model.functionGenerator.phaseProperty.value).toBe(90);
     model.dispose();
   });
+
+  /** Leaves every setting an activity depends on somewhere unhelpful. */
+  function disturb(model: OscilloscopeModel): void {
+    model.delayedSweepModeProperty.value = "delayed";
+    model.trigger.holdoffProperty.value = 0.02;
+    model.intensityProperty.value = 0.2;
+    model.focusProperty.value = 0;
+    model.beamFinderProperty.value = true;
+    model.timePerDivisionProperty.value = 1e-5;
+    model.functionGenerator.frequencyProperty.value = 1000;
+    model.connectJack(2, "functionGeneratorA");
+    model.refresh();
+  }
+
+  it.each(LAB_ACTIVITIES)("$id does not depend on earlier settings", ({ apply }) => {
+    const disturbed = new OscilloscopeModel();
+    disturb(disturbed);
+    apply(disturbed);
+    disturbed.refresh();
+    const fresh = new OscilloscopeModel();
+    apply(fresh);
+    fresh.refresh();
+
+    expect(disturbed.sweepTiming).toEqual(fresh.sweepTiming);
+    expect(Array.from(disturbed.ch1Trace)).toEqual(Array.from(fresh.ch1Trace));
+    expect(Array.from(disturbed.ch2Trace)).toEqual(Array.from(fresh.ch2Trace));
+    expect(disturbed.intensityProperty.value).toBe(fresh.intensityProperty.value);
+    expect(disturbed.beamFinderProperty.value).toBe(false);
+    // Every activity opens on at least two cycles of its own signal.
+    const signal = disturbed.ch1Capture.signal;
+    expect((signal?.repetitionRate ?? 0) * disturbed.sweepTiming.windowSeconds).toBeGreaterThanOrEqual(2);
+    disturbed.dispose();
+    fresh.dispose();
+  });
 });

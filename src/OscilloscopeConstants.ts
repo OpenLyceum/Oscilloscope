@@ -179,19 +179,45 @@ export type ProbeFactor = (typeof SCOPE_PROBE_FACTORS)[number];
 export const AC_COUPLING_TIME_CONSTANT = 0.01; // s
 
 /**
- * Samples used to step the AC high-pass across one signal period when solving for
- * its periodic steady state (see `settleAcHighPass` in OscilloscopeModel). This
- * only needs to resolve one period of the waveform's shape, not the filter's
- * multi-period settling, which is solved in closed form.
- */
-export const AC_STEADY_STATE_SAMPLES = 512;
-
-/**
  * Samples used to scan one waveform period for the trigger crossing. The crossing
- * is then refined by linear interpolation, so this only bounds how narrow a
- * feature (e.g. a very low duty-cycle pulse) can be and still be found.
+ * is then refined by bisection, so this only bounds how narrow a feature (e.g. a
+ * very low duty-cycle pulse) can be and still be found.
  */
 export const TRIGGER_SEARCH_STEPS = 512;
+
+/**
+ * How fast an untriggered (AUTO) sweep drifts across the screen, in divisions per
+ * second. A real free-running sweep starts at an arbitrary phase every time, which at
+ * 60 frames per second would only flicker; drifting slowly shows the same loss of
+ * lock at any signal frequency.
+ */
+export const FREE_RUN_DIVISIONS_PER_SECOND = 2;
+
+/**
+ * LINE-triggered sweeps shown per second, each one mains cycle after the last. Slowed
+ * from the real 60 so that the roll of an unrelated signal can be followed by eye.
+ */
+export const LINE_SWEEPS_PER_SECOND = 10;
+
+// ── Capture records ───────────────────────────────────────────────────────────
+
+/** Samples in the noiseless record that feeds the measurements and the spectrum (a power of two). */
+export const MEASUREMENT_SAMPLE_COUNT = 4096;
+
+/** Frequency bins drawn across the display in FFT mode. */
+export const SPECTRUM_BINS = 256;
+
+/**
+ * Fewest samples per signal cycle in the trace and the measurement record. When the
+ * sweep is too slow to reach this, the record covers fewer cycles instead of aliasing,
+ * and the Y-T trace is drawn as a minimum-to-maximum envelope.
+ */
+export const TRACE_MIN_SAMPLES_PER_CYCLE = 20;
+export const MEASUREMENT_MIN_SAMPLES_PER_CYCLE = 64;
+
+/** Samples searched for the extremes of one envelope column, and of one whole period. */
+export const ENVELOPE_COLUMN_SAMPLES = 32;
+export const ENVELOPE_PERIOD_SAMPLES = 512;
 
 /**
  * How many previous sweeps linger as fading "afterglow" ghosts when persistence is
@@ -200,6 +226,14 @@ export const TRIGGER_SEARCH_STEPS = 512;
  * the trace's recent history while a control is being turned.
  */
 export const PERSISTENCE_SWEEPS = 8;
+
+/** Keyboard step sizes for the trigger level, shared by its knob and the on-screen line. */
+export const TRIGGER_LEVEL_KEYBOARD_STEP = 0.1; // V
+export const TRIGGER_LEVEL_SHIFT_KEYBOARD_STEP = 0.01; // V
+export const TRIGGER_LEVEL_PAGE_KEYBOARD_STEP = 1; // V
+
+/** Shortest time between updates of the spoken-measurements paragraph while running. */
+export const ACCESSIBLE_READOUT_INTERVAL = 1; // s
 
 /** Keyboard step sizes for the draggable measurement cursors, in divisions. */
 export const CURSOR_KEYBOARD_STEP = 0.1;

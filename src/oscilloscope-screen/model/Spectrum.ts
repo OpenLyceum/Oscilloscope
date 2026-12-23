@@ -31,12 +31,15 @@ export type SpectrumScratch = {
   readonly magnitudes: Float32Array;
 };
 
-/** Allocates scratch sized for a transform of `size` points (a power of two). */
-export function createSpectrumScratch(size: number): SpectrumScratch {
+/**
+ * Allocates scratch for a transform of `size` points (a power of two) that keeps the
+ * lowest `bins` frequency bins.
+ */
+export function createSpectrumScratch(size: number, bins = size / 2): SpectrumScratch {
   return {
     re: new Float64Array(size),
     im: new Float64Array(size),
-    magnitudes: new Float32Array(size / 2),
+    magnitudes: new Float32Array(bins),
   };
 }
 
@@ -48,7 +51,8 @@ export function createSpectrumScratch(size: number): SpectrumScratch {
  *   `largestPowerOfTwoAtMost(samples.length)`, otherwise it is ignored and fresh
  *   arrays are allocated. When supplied, the returned array *is* `scratch.magnitudes`
  *   and is overwritten by the next call.
- * @returns magnitudes for bins 0 … N/2-1, normalized so the peak bin is 1
+ * @returns magnitudes for bins 0 … N/2-1 (or as many as the scratch keeps), normalized
+ *   so the peak among them is 1
  */
 export function computeMagnitudeSpectrum(samples: Float32Array, scratch?: SpectrumScratch): Float32Array {
   const size = largestPowerOfTwoAtMost(samples.length);
@@ -61,13 +65,14 @@ export function computeMagnitudeSpectrum(samples: Float32Array, scratch?: Spectr
     scratch !== undefined &&
     scratch.re.length === size &&
     scratch.im.length === size &&
-    scratch.magnitudes.length === half
+    scratch.magnitudes.length <= half
       ? scratch
       : null;
 
   const re = usable ? usable.re : new Float64Array(size);
   const im = usable ? usable.im : new Float64Array(size);
   const mag = usable ? usable.magnitudes : new Float32Array(half);
+  const bins = mag.length;
   if (usable) {
     im.fill(0);
   }
@@ -83,7 +88,7 @@ export function computeMagnitudeSpectrum(samples: Float32Array, scratch?: Spectr
   fftInPlace(re, im);
 
   let max = 0;
-  for (let k = 0; k < half; k++) {
+  for (let k = 0; k < bins; k++) {
     const m = Math.hypot(re[k] ?? 0, im[k] ?? 0);
     mag[k] = m;
     if (m > max) {
@@ -91,7 +96,7 @@ export function computeMagnitudeSpectrum(samples: Float32Array, scratch?: Spectr
     }
   }
   if (max > 0) {
-    for (let k = 0; k < half; k++) {
+    for (let k = 0; k < bins; k++) {
       mag[k] = (mag[k] ?? 0) / max;
     }
   }
@@ -99,17 +104,15 @@ export function computeMagnitudeSpectrum(samples: Float32Array, scratch?: Spectr
 }
 
 /**
- * Frequency (Hz) of the rightmost FFT bin drawn across the display width, given
- * a time-domain capture of `sampleCount` points spanning `windowSeconds`.
+ * Frequency (Hz) of the rightmost bin when the first `bins` bins of a record of
+ * `sampleCount` points (a power of two) spanning `windowSeconds` are drawn.
  */
-export function spectrumMaxFrequency(sampleCount: number, windowSeconds: number): number {
-  const size = largestPowerOfTwoAtMost(sampleCount);
-  if (size < 2 || windowSeconds <= 0 || sampleCount < 2) {
+export function spectrumMaxFrequency(sampleCount: number, windowSeconds: number, bins: number): number {
+  if (sampleCount < 2 || windowSeconds <= 0) {
     return 0;
   }
   const sampleRate = (sampleCount - 1) / windowSeconds;
-  const bins = size / 2;
-  return ((bins - 1) * sampleRate) / size;
+  return ((bins - 1) * sampleRate) / sampleCount;
 }
 
 /** In-place iterative Cooley-Tukey radix-2 FFT. `re`/`im` length must be a power of two. */

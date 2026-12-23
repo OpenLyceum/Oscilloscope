@@ -11,6 +11,7 @@
  */
 
 import type { TReadOnlyProperty } from "scenerystack/axon";
+import { StringUtils } from "scenerystack/phetcommon";
 import { GridBox, Rectangle, Text } from "scenerystack/scenery";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { FONTS } from "../../common/OscilloscopeViewConstants.js";
@@ -35,13 +36,16 @@ export type MeasurementProperties = {
   /** Signal period in seconds; 0 or negative renders as "—". */
   readonly periodProperty: TReadOnlyProperty<number>;
   readonly vppProperty: TReadOnlyProperty<number>;
-  readonly vrmsProperty: TReadOnlyProperty<number>;
+  /** null, when the capture holds no full cycle, renders as "—". */
+  readonly vrmsProperty: TReadOnlyProperty<number | null>;
   readonly vmaxProperty: TReadOnlyProperty<number>;
   readonly vminProperty: TReadOnlyProperty<number>;
-  readonly dutyCycleProperty: TReadOnlyProperty<number>;
+  /** null, when the capture holds no full cycle, renders as "—". */
+  readonly dutyCycleProperty: TReadOnlyProperty<number | null>;
   readonly riseTimeProperty: TReadOnlyProperty<number>;
   readonly fallTimeProperty: TReadOnlyProperty<number>;
-  readonly meanProperty: TReadOnlyProperty<number>;
+  /** null, when the capture holds no full cycle, renders as "—". */
+  readonly meanProperty: TReadOnlyProperty<number | null>;
   /** Phase of CH2 relative to CH1 in degrees; negative hides the row. */
   readonly phaseProperty: TReadOnlyProperty<number>;
   readonly showPhaseProperty: TReadOnlyProperty<boolean>;
@@ -49,6 +53,7 @@ export type MeasurementProperties = {
 
 export class MeasurementReadoutNode extends Rectangle {
   private readonly bag: DisposalBag;
+  private readonly describe: () => string;
 
   public constructor(measurements: MeasurementProperties, showMeasurementsProperty: TReadOnlyProperty<boolean>) {
     const bag = new DisposalBag();
@@ -76,19 +81,25 @@ export class MeasurementReadoutNode extends Rectangle {
       none,
     ]);
     const vppString = derivedString(measurements.vppProperty, formatVoltage);
-    const vrmsString = derivedString(measurements.vrmsProperty, formatVoltage);
-    const vmaxString = derivedString(measurements.vmaxProperty, formatVoltage);
-    const vminString = derivedString(measurements.vminProperty, formatVoltage);
-    const dutyString = derivedString(measurements.dutyCycleProperty, (d) => (d > 0 ? formatPercent(d) : none.value), [
+    const vrmsString = derivedString(measurements.vrmsProperty, (v) => (v === null ? none.value : formatVoltage(v)), [
       none,
     ]);
+    const vmaxString = derivedString(measurements.vmaxProperty, formatVoltage);
+    const vminString = derivedString(measurements.vminProperty, formatVoltage);
+    const dutyString = derivedString(
+      measurements.dutyCycleProperty,
+      (d) => (d === null ? none.value : formatPercent(d)),
+      [none],
+    );
     const riseString = derivedString(measurements.riseTimeProperty, (s) => (s > 0 ? formatPeriod(s) : none.value), [
       none,
     ]);
     const fallString = derivedString(measurements.fallTimeProperty, (s) => (s > 0 ? formatPeriod(s) : none.value), [
       none,
     ]);
-    const meanString = derivedString(measurements.meanProperty, formatVoltage);
+    const meanString = derivedString(measurements.meanProperty, (v) => (v === null ? none.value : formatVoltage(v)), [
+      none,
+    ]);
     const phaseString = derivedString(
       measurements.phaseProperty,
       (deg) => (deg >= 0 ? formatDegrees(deg) : none.value),
@@ -146,6 +157,35 @@ export class MeasurementReadoutNode extends Rectangle {
 
     this.bag = bag;
     this.bag.own(grid);
+
+    const a11y = StringManager.getInstance().getSimA11yStrings().readouts;
+    const spoken = (property: TReadOnlyProperty<string>): string =>
+      property.value === none.value ? a11y.notAvailableStringProperty.value : property.value;
+    this.describe = () => {
+      const description = StringUtils.fillIn(a11y.measurementsStringProperty.value, {
+        frequency: spoken(freqString),
+        period: spoken(periodString),
+        vpp: spoken(vppString),
+        vrms: spoken(vrmsString),
+        vmax: spoken(vmaxString),
+        vmin: spoken(vminString),
+        mean: spoken(meanString),
+        dutyCycle: spoken(dutyString),
+        riseTime: spoken(riseString),
+        fallTime: spoken(fallString),
+      });
+      return measurements.showPhaseProperty.value
+        ? `${description} ${StringUtils.fillIn(a11y.phaseStringProperty.value, { phase: spoken(phaseString) })}`
+        : description;
+    };
+  }
+
+  /**
+   * Rewrites the paragraph a screen reader finds here. It is not a live region, so this
+   * announces nothing; the caller limits how often the text changes.
+   */
+  public updateAccessibleParagraph(): void {
+    this.accessibleParagraph = this.describe();
   }
 
   public override dispose(): void {

@@ -26,10 +26,21 @@ accessibility** wiring. For multi-screen sims, see [SceneryStackTemplate `doc/mu
 
 ### Simulation architecture
 
-- **Model** resamples every channel into reusable volts-per-column buffers on `OscilloscopeModel.refresh()`,
-  over a time window of `effectiveTimePerDiv × HORIZONTAL_DIVISIONS`. The function generator is analytic
-  and trigger-aligned (`computeTriggerOffset()` finds the level/slope crossing → stationary display);
-  the microphone path pulls the latest `AnalyserNode` data with a level/slope trigger.
+- **Model** takes a new sweep on `OscilloscopeModel.refresh()` and records it in one `ChannelCapture`
+  per channel. The function generator is analytic and trigger-aligned (the level/slope crossing gives a
+  stationary display); the microphone path pulls the latest `AnalyserNode` data with a level/slope trigger.
+- **A capture keeps the settings it was taken with** (`sweepTiming`, `GeneratorSignal`). Measurements, the
+  FFT axis and the CSV read those, never the live knobs, so a stopped or held sweep cannot be mislabelled.
+  The view draws the capture against the *live* time axis, so it stretches and slides with the knobs.
+- **Both channels are always recorded**, shown or not, so CH2 and math can be turned on after STOP.
+- **Invert is applied once, in `ChannelCapture`.** Every buffer already has the drawn polarity; do not
+  multiply by a sign again in the view.
+- **Untriggered sweeps drift.** `step()` advances a free-run offset (`FREE_RUN_DIVISIONS_PER_SECOND`), which
+  `auto` uses when nothing fires, and a mains-cycle counter for `LINE` (`LINE_SWEEPS_PER_SECOND`). Both are
+  slower than real time on purpose: at one random phase per frame the trace would only flicker.
+- **Slow sweeps never alias.** Below `TRACE_MIN_SAMPLES_PER_CYCLE` the Y-T trace is a filled min–max
+  envelope, and the `trace` / `clean` records cover fewer cycles (see `traceWindowSeconds` and
+  `cleanWindowSeconds`) instead of being under-sampled.
 - **Trigger modes are enforced in `refresh()`**, which delegates the comparator to
   `acquireTrigger()`: it returns false when nothing fires over a full period, and `auto` free-runs
   from that, while `normal` and `single` return early so the previous sweep stays frozen. `single`
@@ -50,36 +61,26 @@ accessibility** wiring. For multi-screen sims, see [SceneryStackTemplate `doc/mu
   unchanged — exactly as a bench scope behaves on a simple repetitive signal; its visible effect is on
   multi-edge signals.
 - **Delayed sweep is a second sampling window.** `delayedActive` (only in `delayed` mode, and inert
-  while a mic is patched) swaps `fillFromGenerator`'s window for `delayedWindow` starting at
-  `t0 + delaySeconds`; `displayedTimeWindow` / `displayedTimePerDivision` feed the measurement pass so
-  cursors and readouts describe whichever sweep is on screen. The `intensified` mode instead draws a
+  while a mic is patched) makes the sweep `delayedWindow` long, starting `delaySeconds` from the trigger.
+  `delaySeconds` includes the horizontal position, so the zoom shows exactly what the band marks. The `intensified` mode instead draws a
   brightened band (`delayZone`) marking that slice on the main trace.
 - **CRT beam controls shape how the trace is drawn, not what it holds.** Intensity is the trace-layer
   opacity, focus sets the stroke width (sharp hairline → defocused), and BEAM FIND overrides intensity
   to full and hard-clamps the trace onto the graticule so an off-screen sweep can be found.
-- **The comparator watches what the channel displays, not the raw source.** `triggerViewFor()` maps
-  the front-panel level and slope — which the user sets against the on-screen marker — into the raw
-  signal `computeTriggerOffset()` searches: the displayed trace is `sign · (source − dc)`, so a
-  displayed crossing of `level` is a raw crossing of `sign·level + dc` on the edge `sign` maps it
-  to, and a grounded channel yields no trigger at all. Skipping this is a genuinely confusing bug:
-  an AC-coupled offset signal holds forever in NORMAL with the marker sitting right on the
-  waveform, and an inverted channel fires its "rising" trigger on a visibly falling edge.
-- **Two buffers per channel.** The display draws the noisy trace (what a probe really sees); the
-  automatic measurements read a parallel noiseless one. Vmax/Vmin/Vpp are extreme-value statistics,
-  so measuring the noisy trace biased Vpp outward by roughly the noise amplitude.
-- **AC coupling subtracts the signal's analytic DC** (`FunctionGenerator.meanVoltage`, backed by
- `waveformMean()`), then applies a first-order high-pass (`AC_COUPLING_TIME_CONSTANT` ≈ 10 ms) so
- square-wave tops droop like a real scope. Subtracting a *window* mean is avoided because that
- depends on how many cycles the current time/div shows. GND flattens the channel to zero.
-- **The high-pass is seeded from its closed-form periodic steady state** (`settleAcHighPass()`).
- The filter is linear, so one whole period of input is an affine map on its state
- (`y(t+P) = a·y(t) + b`) whose fixed point `b / (1 − a)` *is* the settled output. Marching through
- the ~5 time-constants the transient really takes cannot be afforded at a fast timebase — 5τ spans
- thousands of periods — and a period-blind sample budget has to alias the carrier, which left
- ~30 mV of baseline error at 20 kHz. The closed form costs one period of samples at any frequency
- and holds the baseline under 1 mV; `a` and `1 − a` are computed via `log1p`/`expm1` because α sits
- within an ulp of 1 for a fast signal. The aperiodic noise waveform has no steady state and is
- seeded at rest instead.
+- **The comparator watches what the channel displays, not the raw source.** It searches the same
+  `GeneratorSignal` the capture records, with coupling applied, and `triggerViewFor()` maps the front-panel
+  level and slope through the invert switch. A grounded channel yields no trigger at all. Skipping this is a
+  genuinely confusing bug: the marker sits on the waveform and nothing fires, or an inverted channel fires
+  its "rising" trigger on a visibly falling edge. Crossings are refined by bisection, which locates a
+  square edge exactly at any time/div.
+- **Two buffers per channel.** The display draws the noisy `trace`; the automatic measurements read the
+  noiseless `clean` record. Vmax/Vmin/Vpp are extreme-value statistics, so measuring the noisy trace biased
+  Vpp outward by roughly the noise amplitude. Mean, RMS and duty cover whole cycles and read "—" when no
+  full cycle was captured.
+- **AC coupling is solved exactly** (`AcCoupling.ts`): the settled output of a first-order high-pass
+  (`AC_COUPLING_TIME_CONSTANT` ≈ 10 ms) is a gain and a lead for a sine, and a chain of exponentials for the
+  piecewise-linear waveforms. It has no start-up transient and does not depend on time/div. The microphone
+  is filtered numerically at its own sample rate in `AudioInput`. GND flattens the channel to zero.
 - **Probe ×1/×10** per channel multiplies the effective volts/div used for drawing and ΔV (tip-voltage
  buffers are unchanged), matching a DSO told a ×10 probe is attached.
 - **The microphone's timebase is bounded by its acquisition memory.** An `AnalyserNode` only hands
@@ -99,9 +100,10 @@ accessibility** wiring. For multi-screen sims, see [SceneryStackTemplate `doc/mu
   visible while a knob is being turned. Leaving Y-T clears it, so re-engaging starts from a clean face.
 - The **hardware controls** live in `src/common/controls/`: `RotaryKnob` and `RotarySwitch` are built on
   sun's `AccessibleSlider` trait (keyboard/PDOM for free) but render as knobs/switches; `PanelButton`
-  wraps a `RectangularPushButton` with an indicator LED.
-- Run/Stop reuses `common/TimeModel`'s `isPlayingProperty` (no elapsed-time integration needed,
-  since the trace is triggered rather than scrolled).
+  wraps a `RectangularPushButton` with an indicator LED. They announce their formatted readout
+  (`aria-valuetext`) and lit state (`aria-pressed`); a button with more than two states sets `isToggle: false`
+  and puts the state in its accessible name.
+- Run/Stop reuses `common/TimeModel`'s `isPlayingProperty`.
 
 ### View teardown
 
@@ -128,6 +130,10 @@ that constraint directly so the override does not come back.
 | `src/i18n/StringManager.ts` | Singleton localized string accessor |
 | `src/oscilloscope-screen/OscilloscopeScreen.ts` | Screen wrapper (threads show-measurements + noise preferences to view/model) |
 | `src/oscilloscope-screen/model/OscilloscopeModel.ts` | Top-level model: channels, source, timebase, trigger, math, per-frame `refresh()` |
+| `src/oscilloscope-screen/model/ChannelCapture.ts` | One channel's last sweep: buffers, envelope, polarity, and the settings it was taken with |
+| `src/oscilloscope-screen/model/GeneratorSignal.ts` | Immutable copy of one generator output as seen through a channel's coupling |
+| `src/oscilloscope-screen/model/AcCoupling.ts` | Exact settled AC-coupled shape of each waveform |
+| `src/oscilloscope-screen/model/Envelope.ts` | Min–max envelopes for sweeps too slow to resolve cycles |
 | `src/oscilloscope-screen/model/Channel.ts` | One vertical channel: volts/div, position, coupling, invert, on/off |
 | `src/oscilloscope-screen/model/Coupling.ts` | `DC` \| `AC` \| `GND` union |
 | `src/oscilloscope-screen/model/Trigger.ts` | Trigger source / level / slope / mode |
@@ -143,6 +149,7 @@ that constraint directly so the override does not come back.
 | `src/oscilloscope-screen/view/OscilloscopeScreenView.ts` | Layout, per-frame refresh/redraw, measurements, Autoset, Single, `pdomOrder` |
 | `src/oscilloscope-screen/view/OscilloscopeDisplayNode.ts` | CRT face, graticule, CH1/CH2/math traces, trigger marker, X-Y, FFT, persistence, draggable cursors |
 | `src/oscilloscope-screen/view/MeasurementCursorNode.ts` | One draggable **and keyboard-operable** measurement cursor (`AccessibleSlider`) |
+| `src/oscilloscope-screen/view/TriggerLevelMarkerNode.ts` | Draggable, keyboard-operable trigger-level line (`AccessibleSlider`) |
 | `src/oscilloscope-screen/view/CursorReadoutNode.ts` | On-screen Δt / 1÷Δt / ΔV cursor readout overlay |
 | `src/oscilloscope-screen/view/PatchCableLayer.ts` | The five jack nodes + drag-to-connect patch cables between them |
 | `src/oscilloscope-screen/view/BncJackNode.ts` | One BNC-style jack (source output or channel input) |
@@ -255,9 +262,12 @@ Sim-specific notes:
   measurement cursors are `MeasurementCursorNode`s built on `AccessibleSlider` (not plain drag
   targets), so Δt / 1÷Δt / ΔV is reachable without a pointer; they sit at the end of `pdomOrder`,
   after the acquisition cluster that reveals them.
-- The trigger-level marker on the CRT is focusable and keyboard-draggable (a `KeyboardDragListener`:
-  up/down in 0.1 V steps, shift for 0.01 V), documented in keyboard help under Move Draggable Items.
-  `TriggerControlPanel`'s level knob writes the same Property.
+- The trigger-level marker on the CRT is a slider (`TriggerLevelMarkerNode`: arrows in 0.1 V steps, shift
+  for 0.01 V). `TriggerControlPanel`'s level knob writes the same Property.
+- The two readouts keep an accessible paragraph with the current measurements. It is not a live region, and
+  the view rewrites it at most once per `ACCESSIBLE_READOUT_INTERVAL`, so it never interrupts.
+- A source jack has one pressing listener, the cable `DragListener`, which treats a press without movement as
+  a click. A second pressing listener (such as a `FireListener`) on the same node would block the drag.
 - Numbers interpolated into a11y strings must be rounded explicitly.
   `PatternStringProperty`'s `decimalPlaces` defaults to `null` (no rounding), and the knobs are
   continuous, so an unrounded value reads aloud as `1018.1409090909092`. See
@@ -277,6 +287,7 @@ None. This sim follows the template, the compliance audit and the skill probes w
 | `tests/memory-leak.test.ts` | WeakRef + `forceGC` dispose regression — models **and** every view component with real teardown (display node, cursors, knobs/switches, patch layer, BNC jacks, both readouts, all five panels) |
 | `tests/OscilloscopeScreenView.test.ts` | Which frequency the readout reports, phase-row dashing, persistence chain |
 | `tests/AudioInput.test.ts` | Microphone capture geometry against a stub `AnalyserNode` |
+| `tests/browser/front-panel.spec.ts` | Playwright: cable dragging, accessible values, states and names (`npx playwright test tests/browser`; not in CI) |
 | `tests/fuzz/fuzz.spec.ts` | Optional Playwright fuzz smoke via joist `?fuzz` |
 | `playwright.config.ts` | Chromium project + Vite webServer for fuzz |
 
@@ -289,8 +300,7 @@ None. This sim follows the template, the compliance audit and the skill probes w
 - The numerics tests assert **accuracy against known-good values**, not just structure:
   `measurementUtils.test.ts` pins the frequency estimator to <1% error (it used to be quantized to
   1/windowSeconds), and `OscilloscopeModel.test.ts` pins the AC-coupled baseline under 1 mV across
-  the whole timebase range (including the fastest sweeps, where a period-blind filter warm-up used
-  to leave ~30 mV) while still requiring visible droop near the coupling corner. Keep that style
+  the whole timebase range (including the fastest sweeps) while still requiring visible droop near the coupling corner. Keep that style
   when touching the math.
 - Trigger tests assert against **what is drawn**, not what the generator produces — an AC-coupled or
   inverted channel is exactly where the two diverge.

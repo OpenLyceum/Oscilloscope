@@ -167,6 +167,13 @@
         "audioInactive": "Le microphone est raccordé mais aucun signal en direct n'est encore disponible.",
         "unconnected": "La voie {{channel}} n'a pas de câble connecté à son BNC."
       },
+      "readouts": {
+        "notAvailable": "non disponible",
+        "measurements": "Mesures : fréquence {{frequency}}, période {{period}}, tension crête à crête {{vpp}}, tension efficace {{vrms}}, maximum {{vmax}}, minimum {{vmin}}, moyenne {{mean}}, rapport cyclique {{dutyCycle}}, temps de montée {{riseTime}}, temps de descente {{fallTime}}.",
+        "phase": "Phase de la voie 2 par rapport à la voie 1 : {{phase}}.",
+        "timeCursors": "Curseurs : écart de temps {{deltaTime}}, soit {{frequency}} ; écart de tension {{deltaVoltage}}.",
+        "frequencyCursors": "Curseurs : fréquence 1 {{frequency1}}, fréquence 2 {{frequency2}}, écart {{deltaFrequency}}."
+      },
       "controls": {
         "waveform": "Forme d'onde du générateur",
         "frequency": "Fréquence du générateur",
@@ -226,6 +233,7 @@
       "responses": {
         "acquisitionRunning": "Acquisition en cours ; la trace se met à jour en continu.",
         "acquisitionStopped": "Acquisition arrêtée ; la trace est figée.",
+        "singleArmed": "Capture à déclenchement unique armée ; en attente d'un déclenchement.",
         "singleCapture": "Capture à déclenchement unique acquise.",
         "autosetApplied": "Auto-réglage appliqué ; les réglages verticaux, horizontaux et de déclenchement sont ajustés au signal.",
         "displayModeYt": "Affichage réglé en mode Y-T, tension en fonction du temps.",

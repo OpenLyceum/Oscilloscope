@@ -96,6 +96,143 @@ describe("phase readout", () => {
   });
 });
 
+describe("measurements of a stopped or changed scope", () => {
+  it("a held NORMAL sweep keeps the frequency it was captured at", () => {
+    const model = new OscilloscopeModel();
+    const view = createView(model);
+    model.trigger.modeProperty.value = "normal";
+    model.trigger.levelProperty.value = 1.5;
+    model.functionGenerator.frequencyProperty.value = 1000;
+    view.step(0.016);
+    expect(measured(view, "measuredFrequency")).toBeCloseTo(200, 9);
+  });
+
+  it("changing time/div after STOP does not change the rise time", () => {
+    const model = new OscilloscopeModel();
+    const view = createView(model);
+    model.timer.isPlayingProperty.value = false;
+    view.step(0.016);
+    const rise = measured(view, "measuredRiseTime");
+    expect(rise).toBeCloseTo(0.001476, 5);
+    model.timePerDivisionProperty.value = 0.01;
+    view.step(0.016);
+    expect(measured(view, "measuredRiseTime")).toBe(rise);
+  });
+
+  it("redraws a stopped trace against the new time/div", () => {
+    const model = new OscilloscopeModel();
+    const display = new OscilloscopeDisplayNode(model);
+    const traceBounds = () => (display as unknown as { ch1Path: Path }).ch1Path.shape?.bounds;
+    model.refresh();
+    display.update();
+    expect(traceBounds()?.width).toBeCloseTo(560, 3);
+    model.timePerDivisionProperty.value = 0.01; // ten times the time across the screen
+    display.update();
+    expect(traceBounds()?.width).toBeCloseTo(56, 3);
+    expect(traceBounds()?.centerX).toBeCloseTo(280, 3);
+    display.dispose();
+    model.dispose();
+  });
+
+  it("reads a dash for the frequency of a zero-amplitude signal", () => {
+    const model = new OscilloscopeModel();
+    model.functionGenerator.amplitudeProperty.value = 0;
+    const view = createView(model);
+    expect(measured(view, "measuredFrequency")).toBe(0);
+  });
+
+  it("measures whole cycles, or nothing when none is on screen", () => {
+    const model = new OscilloscopeModel();
+    const fg = model.functionGenerator;
+    fg.waveformProperty.value = "square";
+    fg.frequencyProperty.value = 250;
+    fg.dutyCycleProperty.value = 0.25;
+    const view = createView(model);
+    expect(measured(view, "measuredDutyCycle")).toBeCloseTo(0.25, 2);
+    expect(measured(view, "measuredMean")).toBeCloseTo(-0.5, 2);
+    fg.frequencyProperty.value = 70;
+    view.step(0.016);
+    expect(measured(view, "measuredDutyCycle")).toBeNull();
+  });
+});
+
+describe("phase of what is drawn", () => {
+  function phaseOf(configure: (model: OscilloscopeModel) => void): number {
+    const model = new OscilloscopeModel();
+    model.connectJack(2, "functionGeneratorB");
+    model.ch2.enabledProperty.value = true;
+    configure(model);
+    return measured(createView(model), "measuredPhase");
+  }
+
+  it("adds 180° for one inverted channel and nothing for two", () => {
+    expect(
+      phaseOf((model) => {
+        model.ch2.invertedProperty.value = true;
+      }),
+    ).toBe(180);
+    expect(
+      phaseOf((model) => {
+        model.ch1.invertedProperty.value = true;
+        model.ch2.invertedProperty.value = true;
+      }),
+    ).toBe(0);
+  });
+
+  it("is a dash when a channel is grounded", () => {
+    expect(
+      phaseOf((model) => {
+        model.ch2.couplingProperty.value = "GND";
+      }),
+    ).toBeLessThan(0);
+  });
+
+  it("includes the lead of AC coupling on one channel", () => {
+    const lead = phaseOf((model) => {
+      model.functionGenerator.frequencyProperty.value = 100;
+      model.timePerDivisionProperty.value = 0.005;
+      model.ch2.couplingProperty.value = "AC";
+    });
+    expect(Math.abs(lead - (Math.atan(1 / (2 * Math.PI)) * 180) / Math.PI)).toBeLessThan(0.5);
+  });
+});
+
+describe("Autoset", () => {
+  it("puts the trigger halfway up a pulse, so NORMAL fires", () => {
+    const model = new OscilloscopeModel();
+    model.functionGenerator.waveformProperty.value = "pulse";
+    model.functionGenerator.offsetProperty.value = 1;
+    const view = createView(model);
+    (view as unknown as { autoset: () => void }).autoset();
+    expect(model.trigger.levelProperty.value).toBeCloseTo(1.5, 9);
+    model.trigger.modeProperty.value = "normal";
+    model.functionGenerator.frequencyProperty.value = 333;
+    model.refresh();
+    expect(model.ch1Capture.signal?.repetitionRate).toBe(333);
+  });
+});
+
+describe("X-Y mode", () => {
+  it("moves the figure with both vertical position knobs", () => {
+    const model = new OscilloscopeModel();
+    model.displayModeProperty.value = "xy";
+    model.connectJack(2, "functionGeneratorB");
+    model.functionGenerator.phaseProperty.value = 90;
+    const display = new OscilloscopeDisplayNode(model);
+    const center = () => (display as unknown as { xyPath: Path }).xyPath.shape?.bounds.center;
+    model.refresh();
+    display.update();
+    const before = center();
+    model.ch1.positionProperty.value = 1;
+    model.ch2.positionProperty.value = -1;
+    display.update();
+    expect((center()?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(56, 6);
+    expect((center()?.y ?? 0) - (before?.y ?? 0)).toBeCloseTo(56, 6);
+    display.dispose();
+    model.dispose();
+  });
+});
+
 describe("persistence afterglow", () => {
   /** Every Path in the subtree that currently has a shape. */
   function shapedPaths(node: Node): Path[] {

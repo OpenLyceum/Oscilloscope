@@ -12,7 +12,7 @@
 
 import { Shape } from "scenerystack/kite";
 import { type EmptySelfOptions, optionize } from "scenerystack/phet-core";
-import { DragListener, KeyboardDragListener, Node, type NodeOptions, Path, Rectangle } from "scenerystack/scenery";
+import { Node, type NodeOptions, Path, Rectangle } from "scenerystack/scenery";
 import { StringManager } from "../../i18n/StringManager.js";
 import OscilloscopeColors from "../../OscilloscopeColors.js";
 import {
@@ -22,21 +22,18 @@ import {
   DISPLAY_WIDTH,
   DIVISION_SIZE,
   HORIZONTAL_DIVISIONS,
+  MEASUREMENT_SAMPLE_COUNT,
   PANEL_CORNER_RADIUS,
   PERSISTENCE_SWEEPS,
-  SCOPE_TRIGGER_LEVEL_RANGE,
-  TRACE_SAMPLE_COUNT,
+  SPECTRUM_BINS,
   VERTICAL_DIVISIONS,
 } from "../../OscilloscopeConstants.js";
 import type { Channel } from "../model/Channel.js";
+import type { Envelope } from "../model/Envelope.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
-import {
-  computeMagnitudeSpectrum,
-  createSpectrumScratch,
-  largestPowerOfTwoAtMost,
-  type SpectrumScratch,
-} from "../model/Spectrum.js";
+import { computeMagnitudeSpectrum, createSpectrumScratch, type SpectrumScratch } from "../model/Spectrum.js";
 import { MeasurementCursorNode } from "./MeasurementCursorNode.js";
+import { TriggerLevelMarkerNode } from "./TriggerLevelMarkerNode.js";
 
 const SUBDIVISIONS = 5;
 const TICK_LENGTH = 5;
@@ -50,17 +47,12 @@ const FACE_LINE_WIDTH = 3;
 const TRACE_LINE_WIDTH = 2;
 /** Extra stroke width added at full defocus (focus = 0), in screen pixels. */
 const DEFOCUS_EXTRA_WIDTH = 3.5;
-/** Stroke width of the graticule grid, axes, and cursor/trigger lines, in screen pixels. */
+/** Stroke width of the graticule grid and axes, in screen pixels. */
 const THIN_LINE_WIDTH = 1;
 /** Opacity of the freshest persistence "afterglow" ghost; older ones fade from here. */
 const PERSISTENCE_GHOST_OPACITY = 0.34;
 /** How far (px) a trace may be drawn past the display edge before it is clipped. */
 const TRACE_CLIP_MARGIN = 2;
-/** Dash pattern (px on, px off) for the dashed trigger-level line. */
-const TRIGGER_LINE_DASH = [6, 4];
-/** Half-width / half-height (px) of the trigger-level drag tab drawn at the right edge. */
-const TRIGGER_TAB_DEPTH = 12;
-const TRIGGER_TAB_HALF_HEIGHT = 6;
 /** Bottom inset (px) of the FFT baseline and the headroom left above full-scale bins. */
 const FFT_BASELINE_INSET = 2;
 const FFT_TOP_INSET = 8;
@@ -78,8 +70,7 @@ export class OscilloscopeDisplayNode extends Node {
   private readonly fftPath: Path;
   private readonly ghostPaths: Path[];
   /** Focusable trigger-level line, for the screen's pdomOrder. */
-  public readonly triggerMarker: Node;
-  private readonly triggerLine: Path;
+  public readonly triggerMarker: TriggerLevelMarkerNode;
   private readonly cursorLayer: Node;
   /** Brightened band marking the delayed-sweep window on the main trace. */
   private readonly delayZone: Rectangle;
@@ -102,13 +93,7 @@ export class OscilloscopeDisplayNode extends Node {
 
   // Reused FFT working buffers, so the spectrum mode does not allocate three typed
   // arrays on every animation frame.
-  private readonly spectrumScratch: SpectrumScratch = createSpectrumScratch(
-    largestPowerOfTwoAtMost(TRACE_SAMPLE_COUNT),
-  );
-
-  // Teardown for the model-Property links and drag listeners wired up below, so a
-  // disposed display node does not keep the (longer-lived) model alive.
-  private readonly disposeActions: (() => void)[] = [];
+  private readonly spectrumScratch: SpectrumScratch = createSpectrumScratch(MEASUREMENT_SAMPLE_COUNT, SPECTRUM_BINS);
 
   // Children this node created and therefore owns. Scenery does not dispose a
   // node's children for it, and each of these carries listeners on sim-lifetime
@@ -243,58 +228,15 @@ export class OscilloscopeDisplayNode extends Node {
     );
 
     // ── Draggable trigger-level marker ────────────────────────────────────────
-    this.triggerLine = new Path(Shape.lineSegment(0, 0, DISPLAY_WIDTH, 0), {
-      stroke: OscilloscopeColors.triggerColorProperty,
-      lineWidth: THIN_LINE_WIDTH,
-      lineDash: TRIGGER_LINE_DASH,
-    });
-    const triggerTab = new Path(
-      new Shape()
-        .moveTo(DISPLAY_WIDTH - TRIGGER_TAB_DEPTH, -TRIGGER_TAB_HALF_HEIGHT)
-        .lineTo(DISPLAY_WIDTH, 0)
-        .lineTo(DISPLAY_WIDTH - TRIGGER_TAB_DEPTH, TRIGGER_TAB_HALF_HEIGHT)
-        .close(),
-      {
-        fill: OscilloscopeColors.triggerColorProperty,
-      },
-    );
-    this.triggerMarker = new Node({
-      children: [this.triggerLine, triggerTab],
-      cursor: "ns-resize",
-      tagName: "div",
-      focusable: true,
+    this.triggerMarker = new TriggerLevelMarkerNode(model.trigger, {
       accessibleName: StringManager.getInstance().getSimA11yStrings().controls.triggerLevelStringProperty,
-    });
-    const triggerDragListener = new DragListener({
-      drag: (event) => {
-        const localY = this.globalToLocalPoint(event.pointer.point).y;
-        this.setTriggerLevelFromY(localY);
+      pointerToLevel: (point) => {
+        const channel = this.triggerSourceChannel;
+        return (this.baselineY(channel) - this.globalToLocalPoint(point).y) / this.pixelsPerVolt(channel);
       },
-    });
-    // Up raises the level, matching the trace. dragDelta is one abstract step of
-    // 0.1 V (the level knob's keyboard step); shift is a tenth of that. The knob
-    // is a separate AccessibleSlider, so its arrows fire only while it is focused.
-    const triggerKeyboardDragListener = new KeyboardDragListener({
-      keyboardDragDirection: "upDown",
-      dragDelta: 1,
-      shiftDragDelta: 0.1,
-      drag: (_event, listener) => {
-        const deltaVolts = -listener.modelDelta.y * 0.1;
-        this.model.trigger.levelProperty.value = SCOPE_TRIGGER_LEVEL_RANGE.constrainValue(
-          this.model.trigger.levelProperty.value + deltaVolts,
-        );
-      },
-    });
-    this.triggerMarker.addInputListener(triggerDragListener);
-    this.triggerMarker.addInputListener(triggerKeyboardDragListener);
-    this.disposeActions.push(() => {
-      this.triggerMarker.removeInputListener(triggerDragListener);
-      this.triggerMarker.removeInputListener(triggerKeyboardDragListener);
-      triggerDragListener.dispose();
-      triggerKeyboardDragListener.dispose();
     });
     this.addChild(this.triggerMarker);
-    this.ownedChildren.push(this.triggerMarker, this.triggerLine, triggerTab);
+    this.ownedChildren.push(this.triggerMarker);
 
     // ── Draggable measurement cursors (two time, two voltage) ─────────────────
     // Each is an AccessibleSlider, so the Δt / 1÷Δt / ΔV measurement is reachable
@@ -335,32 +277,73 @@ export class OscilloscopeDisplayNode extends Node {
     return CENTER_Y - channel.positionProperty.value * DIVISION_SIZE;
   }
 
-  /** Maps a dragged display-local y back to a trigger level on the trigger source channel. */
-  private setTriggerLevelFromY(localY: number): void {
-    const channel = this.model.trigger.sourceProperty.value === "ch2" ? this.model.ch2 : this.model.ch1;
-    const volts = (this.baselineY(channel) - localY) / this.pixelsPerVolt(channel);
-    const clamped = Math.max(SCOPE_TRIGGER_LEVEL_RANGE.min, Math.min(SCOPE_TRIGGER_LEVEL_RANGE.max, volts));
-    this.model.trigger.levelProperty.value = clamped;
+  /** The channel whose scale and position place the trigger marker. */
+  private get triggerSourceChannel(): Channel {
+    return this.model.trigger.sourceProperty.value === "ch2" ? this.model.ch2 : this.model.ch1;
   }
 
-  /** Builds a Y-T trace shape for one channel from its volts-per-column buffer. */
-  private buildChannelShape(voltages: Float32Array, channel: Channel): Shape {
-    const n = voltages.length;
+  /** Builds a Y-T trace shape for one channel from its last capture. */
+  private buildChannelShape(voltages: Float32Array, envelope: Envelope | null, channel: Channel): Shape {
     const pxPerVolt = this.pixelsPerVolt(channel);
-    const sign = channel.invertedProperty.value ? -1 : 1;
     const base = this.baselineY(channel);
+    return this.buildTraceShape(voltages, envelope, (v) => this.clampY(base - v * pxPerVolt));
+  }
+
+  /**
+   * Builds a Y-T shape: a line through the samples, or, when the sweep is too slow to
+   * resolve single cycles, a closed band from the lowest to the highest voltage.
+   */
+  private buildTraceShape(voltages: Float32Array, envelope: Envelope | null, toY: (volts: number) => number): Shape {
     const shape = new Shape();
-    for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1)) * DISPLAY_WIDTH;
-      const raw = base - sign * (voltages[i] ?? 0) * pxPerVolt;
-      const y = this.clampY(raw);
-      if (i === 0) {
-        shape.moveTo(x, y);
-      } else {
+    let started = false;
+    const addPoint = (x: number, y: number): void => {
+      if (started) {
         shape.lineTo(x, y);
+      } else {
+        shape.moveTo(x, y);
+        started = true;
       }
+    };
+
+    if (!envelope) {
+      this.visitVisible(voltages, (x, v) => addPoint(x, toY(v)));
+      return shape;
     }
-    return shape;
+    this.visitVisible(envelope.max, (x, v) => addPoint(x, toY(v)));
+    const lowerEdge: [number, number][] = [];
+    this.visitVisible(envelope.min, (x, v) => lowerEdge.push([x, toY(v)]));
+    for (const [x, y] of lowerEdge.reverse()) {
+      addPoint(x, y);
+    }
+    return started ? shape.close() : shape;
+  }
+
+  /**
+   * Visits evenly spaced values across the captured sweep at their screen positions. The
+   * capture is placed on the *current* time axis, so a stopped trace stretches and slides
+   * with the time/div and position controls and the graticule stays true. Segments that
+   * leave the screen are cut at its edge.
+   */
+  private visitVisible(values: Float32Array, visit: (x: number, volts: number) => void): void {
+    const { startSeconds, windowSeconds } = this.model.sweepTiming;
+    const pxPerSecond = DISPLAY_WIDTH / this.model.displayedTimeWindow;
+    const originX = (startSeconds - this.model.displayedStartSeconds) * pxPerSecond;
+    const stepX = (windowSeconds * pxPerSecond) / (values.length - 1);
+    const left = -TRACE_CLIP_MARGIN;
+    const right = DISPLAY_WIDTH + TRACE_CLIP_MARGIN;
+
+    // Only the segments that overlap [left, right].
+    const first = Math.max(0, Math.floor((left - originX) / stepX));
+    const last = Math.min(values.length - 1, Math.ceil((right - originX) / stepX));
+    const valueAt = (index: number): number => {
+      const i = Math.floor(index);
+      const v = values[i] ?? 0;
+      return index === i ? v : v + (index - i) * ((values[i + 1] ?? v) - v);
+    };
+    for (let i = first; i <= last; i++) {
+      const x = Math.max(left, Math.min(right, originX + i * stepX));
+      visit(x, valueAt(Math.max(0, Math.min(values.length - 1, (x - originX) / stepX))));
+    }
   }
 
   /**
@@ -455,9 +438,20 @@ export class OscilloscopeDisplayNode extends Node {
       cursor.visible = true;
     }
 
-    this.ch1Path.shape = model.ch1.enabledProperty.value ? this.buildChannelShape(model.ch1Trace, model.ch1) : null;
-    this.ch2Path.shape = model.ch2.enabledProperty.value ? this.buildChannelShape(model.ch2Trace, model.ch2) : null;
+    const envelope1 = model.ch1Capture.getEnvelope();
+    const envelope2 = model.ch2Capture.getEnvelope();
+    this.ch1Path.shape = model.ch1.enabledProperty.value
+      ? this.buildChannelShape(model.ch1Trace, envelope1, model.ch1)
+      : null;
+    this.ch2Path.shape = model.ch2.enabledProperty.value
+      ? this.buildChannelShape(model.ch2Trace, envelope2, model.ch2)
+      : null;
     this.mathPath.shape = model.mathModeProperty.value !== "off" ? this.buildMathShape() : null;
+
+    // An envelope is a solid band.
+    this.ch1Path.fill = envelope1 ? OscilloscopeColors.channel1ColorProperty : null;
+    this.ch2Path.fill = envelope2 ? OscilloscopeColors.channel2ColorProperty : null;
+    this.mathPath.fill = envelope1 || envelope2 ? OscilloscopeColors.mathTraceColorProperty : null;
 
     this.updatePersistence(this.ch1Path.shape);
     this.updateTriggerMarker();
@@ -506,21 +500,10 @@ export class OscilloscopeDisplayNode extends Node {
 
   /** The CH1±CH2 math trace, scaled with CH1's sensitivity about screen center. */
   private buildMathShape(): Shape {
-    const model = this.model;
-    const pxPerVolt = this.pixelsPerVolt(model.ch1);
-    const n = model.mathTrace.length;
-    const shape = new Shape();
-    for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1)) * DISPLAY_WIDTH;
-      const raw = CENTER_Y - (model.mathTrace[i] ?? 0) * pxPerVolt;
-      const y = this.clampY(raw);
-      if (i === 0) {
-        shape.moveTo(x, y);
-      } else {
-        shape.lineTo(x, y);
-      }
-    }
-    return shape;
+    const pxPerVolt = this.pixelsPerVolt(this.model.ch1);
+    return this.buildTraceShape(this.model.mathTrace, this.model.getMathEnvelope(), (v) =>
+      this.clampY(CENTER_Y - v * pxPerVolt),
+    );
   }
 
   /** Drops every retained sweep, so re-engaging persistence starts from a clean face. */
@@ -533,12 +516,15 @@ export class OscilloscopeDisplayNode extends Node {
 
   /** Positions the trigger marker at the current trigger level. */
   private updateTriggerMarker(): void {
-    const channel = this.model.trigger.sourceProperty.value === "ch2" ? this.model.ch2 : this.model.ch1;
+    const channel = this.triggerSourceChannel;
     const y = this.baselineY(channel) - this.model.trigger.levelProperty.value * this.pixelsPerVolt(channel);
     this.triggerMarker.y = Math.max(0, Math.min(DISPLAY_HEIGHT, y));
   }
 
-  /** Builds the X-Y (Lissajous) shape: CH1 drives X, CH2 drives Y. */
+  /**
+   * Builds the X-Y (Lissajous) shape: CH1 drives X, CH2 drives Y. Each channel's vertical
+   * position moves the figure along its own axis.
+   */
   private buildXYShape(): Shape {
     const model = this.model;
     const x1 = model.ch1Trace;
@@ -546,12 +532,12 @@ export class OscilloscopeDisplayNode extends Node {
     const n = Math.min(x1.length, y2.length);
     const pxX = this.pixelsPerVolt(model.ch1);
     const pxY = this.pixelsPerVolt(model.ch2);
-    const s1 = model.ch1.invertedProperty.value ? -1 : 1;
-    const s2 = model.ch2.invertedProperty.value ? -1 : 1;
+    const originX = CENTER_X + model.ch1.positionProperty.value * DIVISION_SIZE;
+    const originY = this.baselineY(model.ch2);
     const shape = new Shape();
     for (let i = 0; i < n; i++) {
-      const x = CENTER_X + s1 * (x1[i] ?? 0) * pxX;
-      const y = CENTER_Y - s2 * (y2[i] ?? 0) * pxY;
+      const x = originX + (x1[i] ?? 0) * pxX;
+      const y = originY - (y2[i] ?? 0) * pxY;
       const cx = this.clampX(x);
       const cy = this.clampY(y);
       if (i === 0) {
@@ -565,7 +551,7 @@ export class OscilloscopeDisplayNode extends Node {
 
   /** Builds the FFT spectrum shape (magnitude vs frequency) of the primary channel. */
   private buildFFTShape(): Shape {
-    const magnitudes = computeMagnitudeSpectrum(this.model.primaryTrace, this.spectrumScratch);
+    const magnitudes = computeMagnitudeSpectrum(this.model.primaryCapture.getSpectrumRecord(), this.spectrumScratch);
     const bins = magnitudes.length;
     const shape = new Shape();
     if (bins < 2) {
@@ -588,11 +574,6 @@ export class OscilloscopeDisplayNode extends Node {
   }
 
   public override dispose(): void {
-    for (const teardown of this.disposeActions) {
-      teardown();
-    }
-    this.disposeActions.length = 0;
-
     // Scenery leaves children alone on dispose, but every one of these holds a
     // listener on a sim-lifetime color Property; disposing them releases those.
     for (const child of this.ownedChildren) {

@@ -9,12 +9,11 @@
 import { describe, expect, it } from "vitest";
 import { SCOPE_TIME_PER_DIV_STEPS, SCOPE_VOLTS_PER_DIV_STEPS } from "../src/OscilloscopeConstants.js";
 import {
-  estimateDutyCycle,
   estimateFallTime,
   estimateFrequency,
   estimatePhaseDegrees,
   estimateRiseTime,
-  meanOf,
+  measureCycles,
   nearestStep,
 } from "../src/oscilloscope-screen/view/measurementUtils.js";
 
@@ -119,20 +118,24 @@ describe("nearestStep", () => {
   });
 });
 
-describe("estimateDutyCycle", () => {
-  it("recovers a known pulse duty cycle", () => {
-    expect(estimateDutyCycle(pulseBuffer(4, 1000, 0.25))).toBeCloseTo(0.25, 1);
-    expect(estimateDutyCycle(pulseBuffer(4, 1000, 0.75))).toBeCloseTo(0.75, 1);
+describe("measureCycles", () => {
+  it.each([
+    [0.25, 2.5],
+    [0.1, 2.8],
+    [0.75, 3.3],
+  ])("ignores partial cycles of a %s-duty pulse over %s cycles", (duty, cycles) => {
+    const { mean, rms, dutyCycle } = measureCycles(pulseBuffer(cycles, 4096, duty));
+    expect(dutyCycle).toBeCloseTo(duty, 2);
+    expect(mean).toBeCloseTo(duty, 2);
+    expect(rms).toBeCloseTo(Math.sqrt(duty), 2);
   });
 
-  it("returns 0 for a flat line", () => {
-    expect(estimateDutyCycle(new Float32Array(100))).toBe(0);
+  it("reports nothing when no full cycle was captured", () => {
+    expect(measureCycles(sineBuffer(0.7, 4096))).toEqual({ mean: null, rms: null, dutyCycle: null });
   });
-});
 
-describe("meanOf", () => {
-  it("averages the buffer", () => {
-    expect(meanOf(new Float32Array([1, 2, 3]))).toBeCloseTo(2);
+  it("still measures the level of a flat line", () => {
+    expect(measureCycles(new Float32Array(100).fill(-2))).toEqual({ mean: -2, rms: 2, dutyCycle: null });
   });
 });
 
@@ -154,16 +157,17 @@ describe("estimateRiseTime / estimateFallTime", () => {
 });
 
 describe("estimatePhaseDegrees", () => {
-  it("recovers a 90° phase shift between two sines", () => {
+  it("is positive when the second trace leads", () => {
     const samples = 1000;
     const cycles = 5;
     const a = sineBuffer(cycles, samples);
     const b = new Float32Array(samples);
     for (let i = 0; i < samples; i++) {
-      // b lags a by 90° (quarter cycle later).
-      b[i] = Math.sin((2 * Math.PI * cycles * i) / (samples - 1) - Math.PI / 2);
+      // b leads a by 90° (a quarter cycle earlier).
+      b[i] = Math.sin((2 * Math.PI * cycles * i) / (samples - 1) + Math.PI / 2);
     }
     const phase = estimatePhaseDegrees(a, b, 1);
-    expect(Math.abs(phase - 90)).toBeLessThan(3);
+    expect(Math.abs((phase ?? 0) - 90)).toBeLessThan(3);
+    expect(estimatePhaseDegrees(a, new Float32Array(samples), 1)).toBeNull();
   });
 });

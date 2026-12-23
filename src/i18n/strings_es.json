@@ -167,6 +167,13 @@
         "audioInactive": "El micrófono está conectado pero aún no hay señal en vivo disponible.",
         "unconnected": "El canal {{channel}} no tiene cable conectado a su BNC."
       },
+      "readouts": {
+        "notAvailable": "no disponible",
+        "measurements": "Mediciones: frecuencia {{frequency}}, periodo {{period}}, voltaje pico a pico {{vpp}}, voltaje eficaz {{vrms}}, máximo {{vmax}}, mínimo {{vmin}}, media {{mean}}, ciclo de trabajo {{dutyCycle}}, tiempo de subida {{riseTime}}, tiempo de bajada {{fallTime}}.",
+        "phase": "Fase del canal 2 respecto al canal 1: {{phase}}.",
+        "timeCursors": "Cursores: diferencia de tiempo {{deltaTime}}, equivalente a {{frequency}}; diferencia de voltaje {{deltaVoltage}}.",
+        "frequencyCursors": "Cursores: frecuencia 1 {{frequency1}}, frecuencia 2 {{frequency2}}, diferencia {{deltaFrequency}}."
+      },
       "controls": {
         "waveform": "Forma de onda del generador",
         "frequency": "Frecuencia del generador",
@@ -226,6 +233,7 @@
       "responses": {
         "acquisitionRunning": "Adquisición en marcha; la traza se actualiza continuamente.",
         "acquisitionStopped": "Adquisición detenida; la traza está congelada.",
+        "singleArmed": "Captura de disparo único armada; esperando un disparo.",
         "singleCapture": "Captura de disparo único adquirida.",
         "autosetApplied": "Autoajuste aplicado; los ajustes verticales, horizontales y de disparo se adaptaron a la señal.",
         "displayModeYt": "Pantalla configurada en modo Y-T, voltaje en función del tiempo.",

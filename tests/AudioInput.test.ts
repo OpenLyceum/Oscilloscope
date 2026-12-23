@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUDIO_FFT_SIZE, TRACE_SAMPLE_COUNT } from "../src/OscilloscopeConstants.js";
 import { AudioInput } from "../src/oscilloscope-screen/model/AudioInput.js";
+import { createEnvelope } from "../src/oscilloscope-screen/model/Envelope.js";
 
 const SAMPLE_RATE = 44100;
 
@@ -14,7 +15,7 @@ const SAMPLE_RATE = 44100;
  * Installs a stub analyser that always reports one period-locked sine, plus the
  * sample rate the real context would have.
  */
-function stubAnalyser(input: AudioInput, frequency: number): void {
+function stubAnalyser(input: AudioInput, frequency: number, offset = 0): void {
   const internals = input as unknown as {
     analyser: { getFloatTimeDomainData: (out: Float32Array) => void; disconnect: () => void } | null;
     sampleRate: number;
@@ -24,7 +25,7 @@ function stubAnalyser(input: AudioInput, frequency: number): void {
   internals.analyser = {
     getFloatTimeDomainData: (out: Float32Array) => {
       for (let i = 0; i < out.length; i++) {
-        out[i] = Math.sin((2 * Math.PI * frequency * i) / SAMPLE_RATE);
+        out[i] = offset + Math.sin((2 * Math.PI * frequency * i) / SAMPLE_RATE);
       }
     },
     disconnect: () => {
@@ -112,6 +113,38 @@ describe("AudioInput", () => {
     input.fillTrace(out, 0.01, 0, "rising");
     expect(out.length).toBe(TRACE_SAMPLE_COUNT);
     expect(Array.from(out).some((v) => v !== 0)).toBe(true);
+    input.dispose();
+  });
+
+  it("slides the trigger point with the horizontal shift", () => {
+    const input = new AudioInput();
+    stubAnalyser(input, 440);
+    const out = new Float32Array(TRACE_SAMPLE_COUNT);
+    input.fillTrace(out, 0.01, 0, "rising", { horizontalShiftSeconds: 0.002 });
+    // The rising zero crossing sits 2 ms, a fifth of the screen, right of center.
+    const crossing = Math.round(0.7 * (TRACE_SAMPLE_COUNT - 1));
+    expect(Math.abs(out[crossing] ?? 1)).toBeLessThan(0.1);
+    expect(out[crossing + 10] ?? 0).toBeGreaterThan(out[crossing - 10] ?? 0);
+    input.dispose();
+  });
+
+  it("keeps the extremes of a tone too fast for the sweep", () => {
+    const input = new AudioInput();
+    stubAnalyser(input, 5000);
+    const out = new Float32Array(TRACE_SAMPLE_COUNT);
+    const envelope = createEnvelope(TRACE_SAMPLE_COUNT);
+    input.fillTrace(out, 0.5, 0, "rising", { envelope });
+    expect(Math.min(...envelope.max.slice(1, -1))).toBeGreaterThan(0.9);
+    expect(Math.max(...envelope.min.slice(1, -1))).toBeLessThan(-0.9);
+    input.dispose();
+  });
+
+  it("applies AC coupling before looking for the trigger", () => {
+    const input = new AudioInput();
+    stubAnalyser(input, 440, 3);
+    const out = new Float32Array(TRACE_SAMPLE_COUNT);
+    expect(input.fillTrace(out, 0.01, 0, "rising")).toBe(false);
+    expect(input.fillTrace(out, 0.01, 0, "rising", { acCoupled: true })).toBe(true);
     input.dispose();
   });
 });

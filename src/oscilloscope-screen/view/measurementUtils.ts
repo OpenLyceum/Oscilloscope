@@ -6,7 +6,7 @@
  * SceneryStack view they normally run inside.
  */
 
-/** Where a run of like-signed mean-crossings starts and ends, and how many there were. */
+/** Where a run of like-signed crossings starts and ends, and how many there were. */
 type CrossingSpan = {
   /** Sub-sample index of the first crossing, or -1 when there were none. */
   first: number;
@@ -16,7 +16,7 @@ type CrossingSpan = {
 };
 
 /** The arithmetic mean of `buffer` (0 for an empty buffer). */
-export function meanOf(buffer: Float32Array): number {
+function meanOf(buffer: Float32Array): number {
   if (buffer.length === 0) {
     return 0;
   }
@@ -28,15 +28,19 @@ export function meanOf(buffer: Float32Array): number {
 }
 
 /**
- * Locates the buffer's mean-crossings to sub-sample precision.
+ * Locates the buffer's crossings of `level` to sub-sample precision.
  *
- * @returns `rising` spans only the upward crossings (a whole period apart, so it
- *   is exact for any waveform) and `all` spans every crossing in both directions
+ * @returns `rising` and `falling` span only like-signed crossings (a whole period
+ *   apart, so they are exact for any waveform) and `all` spans every crossing in both directions
  *   (half a period apart for a symmetric waveform, which keeps short captures
  *   measurable).
  */
-function findMeanCrossings(buffer: Float32Array, mean: number): { rising: CrossingSpan; all: CrossingSpan } {
+function findCrossings(
+  buffer: Float32Array,
+  level: number,
+): { rising: CrossingSpan; falling: CrossingSpan; all: CrossingSpan } {
   const rising: CrossingSpan = { first: -1, last: -1, count: 0 };
+  const falling: CrossingSpan = { first: -1, last: -1, count: 0 };
   const all: CrossingSpan = { first: -1, last: -1, count: 0 };
 
   const record = (span: CrossingSpan, position: number): void => {
@@ -48,22 +52,20 @@ function findMeanCrossings(buffer: Float32Array, mean: number): { rising: Crossi
   };
 
   for (let i = 1; i < buffer.length; i++) {
-    const prev = (buffer[i - 1] ?? 0) - mean;
-    const curr = (buffer[i] ?? 0) - mean;
+    const prev = (buffer[i - 1] ?? 0) - level;
+    const curr = (buffer[i] ?? 0) - level;
     const isRising = prev < 0 && curr >= 0;
     if (!(isRising || (prev >= 0 && curr < 0))) {
       continue;
     }
 
-    // Interpolate where the segment actually crosses the mean.
+    // Interpolate where the segment actually crosses the level.
     const position = i - 1 + prev / (prev - curr);
     record(all, position);
-    if (isRising) {
-      record(rising, position);
-    }
+    record(isRising ? rising : falling, position);
   }
 
-  return { rising, all };
+  return { rising, falling, all };
 }
 
 /**
@@ -85,7 +87,7 @@ export function estimateFrequency(buffer: Float32Array, windowSeconds: number): 
     return 0;
   }
 
-  const { rising, all } = findMeanCrossings(buffer, meanOf(buffer));
+  const { rising, all } = findCrossings(buffer, meanOf(buffer));
 
   // The samples span `windowSeconds` across n-1 intervals.
   const secondsPerSample = windowSeconds / (n - 1);
@@ -112,26 +114,53 @@ export function estimateFrequency(buffer: Float32Array, windowSeconds: number): 
   return frequencyFrom(all, 0.5);
 }
 
+/** Statistics over a whole number of signal cycles; null when no full cycle was captured. */
+export type CycleStatistics = {
+  readonly mean: number | null;
+  readonly rms: number | null;
+  /** Fraction of the time above the midpoint; also null for a flat trace. */
+  readonly dutyCycle: number | null;
+};
+
 /**
- * Estimates duty cycle (high-time fraction in [0, 1]) from a buffer by measuring
- * the fraction of samples above the mean. Returns 0 for a flat or empty buffer.
+ * Mean, RMS and duty cycle between the first and last like-signed crossings of the
+ * midpoint, so partial cycles at the screen edges do not skew them. A flat trace has no
+ * cycles to count but still has a mean and an RMS.
  */
-export function estimateDutyCycle(buffer: Float32Array): number {
-  if (buffer.length === 0) {
-    return 0;
-  }
-  const mean = meanOf(buffer);
-  let high = 0;
-  let swings = false;
+export function measureCycles(buffer: Float32Array): CycleStatistics {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
   for (const v of buffer) {
-    if (v > mean) {
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  }
+  if (!(max > min)) {
+    const level = buffer[0] ?? 0;
+    return { mean: level, rms: Math.abs(level), dutyCycle: null };
+  }
+
+  const middle = (min + max) / 2;
+  const { rising, falling } = findCrossings(buffer, middle);
+  const span = rising.count >= 2 ? rising : falling;
+  if (span.count < 2) {
+    return { mean: null, rms: null, dutyCycle: null };
+  }
+
+  const from = Math.ceil(span.first);
+  const to = Math.ceil(span.last);
+  let sum = 0;
+  let sumSquares = 0;
+  let high = 0;
+  for (let i = from; i < to; i++) {
+    const v = buffer[i] ?? 0;
+    sum += v;
+    sumSquares += v * v;
+    if (v > middle) {
       high++;
     }
-    if (v !== mean) {
-      swings = true;
-    }
   }
-  return swings ? high / buffer.length : 0;
+  const count = Math.max(1, to - from);
+  return { mean: sum / count, rms: Math.sqrt(sumSquares / count), dutyCycle: high / count };
 }
 
 /**
@@ -199,28 +228,28 @@ function estimateEdgeTime(buffer: Float32Array, windowSeconds: number, kind: "ri
 }
 
 /**
- * Phase of `b` relative to `a`, in degrees on [0, 360). Uses the delay between
- * corresponding rising mean-crossings. Returns 0 when either buffer lacks a
- * usable period.
+ * Phase of `b` relative to `a`, in degrees on [0, 360), positive when `b` leads (its
+ * rising mean-crossings come earlier). Returns null when either buffer lacks a usable
+ * period.
  */
-export function estimatePhaseDegrees(a: Float32Array, b: Float32Array, windowSeconds: number): number {
+export function estimatePhaseDegrees(a: Float32Array, b: Float32Array, windowSeconds: number): number | null {
   if (a.length < 2 || b.length < 2 || a.length !== b.length || windowSeconds <= 0) {
-    return 0;
+    return null;
   }
   const freq = estimateFrequency(a, windowSeconds);
   if (freq <= 0) {
-    return 0;
+    return null;
   }
   const periodSamples = (a.length - 1) / (freq * windowSeconds);
   if (!(periodSamples > 0)) {
-    return 0;
+    return null;
   }
-  const aRising = findMeanCrossings(a, meanOf(a)).rising;
-  const bRising = findMeanCrossings(b, meanOf(b)).rising;
+  const aRising = findCrossings(a, meanOf(a)).rising;
+  const bRising = findCrossings(b, meanOf(b)).rising;
   if (aRising.count < 1 || bRising.count < 1) {
-    return 0;
+    return null;
   }
-  let delta = bRising.first - aRising.first;
+  let delta = aRising.first - bRising.first;
   // Wrap into [0, period).
   delta = ((delta % periodSamples) + periodSamples) % periodSamples;
   return (delta / periodSamples) * 360;

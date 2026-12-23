@@ -11,23 +11,28 @@
  */
 
 import type { TProperty, TReadOnlyProperty } from "scenerystack/axon";
-import { DerivedProperty, NumberProperty } from "scenerystack/axon";
+import { DerivedProperty, NumberProperty, Property } from "scenerystack/axon";
 import { Bounds2 } from "scenerystack/dot";
 import { optionize } from "scenerystack/phet-core";
 import { Node } from "scenerystack/scenery";
 import { ResetAllButton } from "scenerystack/scenery-phet";
 import type { ScreenViewOptions } from "scenerystack/sim";
 import { ScreenView } from "scenerystack/sim";
+import { Utterance } from "scenerystack/utterance-queue";
 import { downloadTextFile, triggerBlobDownload } from "../../common/downloadFile.js";
 import { FLAT_RESET_ALL_BUTTON_OPTIONS } from "../../common/OscilloscopeButtonOptions.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import {
+  ACCESSIBLE_READOUT_INTERVAL,
   HORIZONTAL_DIVISIONS,
+  MEASUREMENT_SAMPLE_COUNT,
   SCOPE_TIME_PER_DIV_STEPS,
   SCOPE_TRIGGER_LEVEL_RANGE,
   SCOPE_VOLTS_PER_DIV_STEPS,
   SCREEN_VIEW_MARGIN,
+  SPECTRUM_BINS,
 } from "../../OscilloscopeConstants.js";
+import type { ChannelCapture } from "../model/ChannelCapture.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
 import { spectrumMaxFrequency } from "../model/Spectrum.js";
 import { CursorReadoutNode } from "./CursorReadoutNode.js";
@@ -36,12 +41,11 @@ import { HorizontalControlPanel } from "./HorizontalControlPanel.js";
 import { LabActivitiesDialog } from "./LabActivitiesDialog.js";
 import { MeasurementReadoutNode } from "./MeasurementReadoutNode.js";
 import {
-  estimateDutyCycle,
   estimateFallTime,
   estimateFrequency,
   estimatePhaseDegrees,
   estimateRiseTime,
-  meanOf,
+  measureCycles,
   nearestStep,
 } from "./measurementUtils.js";
 import { OscilloscopeDisplayNode } from "./OscilloscopeDisplayNode.js";
@@ -68,13 +72,13 @@ export class OscilloscopeScreenView extends ScreenView {
   private readonly measuredFrequency = new NumberProperty(0);
   private readonly measuredPeriod = new NumberProperty(0);
   private readonly measuredVpp = new NumberProperty(0);
-  private readonly measuredVrms = new NumberProperty(0);
+  private readonly measuredVrms = new Property<number | null>(null);
   private readonly measuredVmax = new NumberProperty(0);
   private readonly measuredVmin = new NumberProperty(0);
-  private readonly measuredDutyCycle = new NumberProperty(0);
+  private readonly measuredDutyCycle = new Property<number | null>(null);
   private readonly measuredRiseTime = new NumberProperty(0);
   private readonly measuredFallTime = new NumberProperty(0);
-  private readonly measuredMean = new NumberProperty(0);
+  private readonly measuredMean = new Property<number | null>(null);
   private readonly measuredPhase = new NumberProperty(0);
 
   private readonly measuredDeltaTime = new NumberProperty(0);
@@ -85,7 +89,7 @@ export class OscilloscopeScreenView extends ScreenView {
   private readonly measuredDeltaFrequency = new NumberProperty(0);
 
   /** Every measured Property, so Reset All cannot leave one behind. */
-  private readonly measuredProperties: NumberProperty[];
+  private readonly measuredProperties: (Property<number | null> | NumberProperty)[];
 
   private redrawDirty = true;
   private readonly markRedrawDirty = (): void => {
@@ -93,12 +97,9 @@ export class OscilloscopeScreenView extends ScreenView {
   };
   private readonly renderInputs: TReadOnlyProperty<unknown>[] = [];
 
-  // Scratch buffers for the per-frame measurement pass. Measurements run on every
-  // redraw, so these are allocated once and reused, like the model's trace buffers —
-  // a fresh typed array per frame is exactly the garbage this sim avoids elsewhere.
-  private readonly signedBuffer: Float32Array;
-  private readonly phaseBufferA: Float32Array;
-  private readonly phaseBufferB: Float32Array;
+  private readonly readout: MeasurementReadoutNode;
+  private readonly cursorReadout: CursorReadoutNode;
+  private secondsSinceDescribed = 0;
 
   // Built on first use and reused: a new Dialog per press would accumulate one
   // undisposed dialog (and its localized Texts) for every visit to the Lab menu.
@@ -136,9 +137,6 @@ export class OscilloscopeScreenView extends ScreenView {
       this.measuredFrequency2,
       this.measuredDeltaFrequency,
     ];
-    this.signedBuffer = new Float32Array(model.sampleCount);
-    this.phaseBufferA = new Float32Array(model.sampleCount);
-    this.phaseBufferB = new Float32Array(model.sampleCount);
 
     const displayNode = new OscilloscopeDisplayNode(model, {
       left: SCREEN_VIEW_MARGIN,
@@ -170,6 +168,7 @@ export class OscilloscopeScreenView extends ScreenView {
     readout.left = displayNode.left + 8;
     readout.top = displayNode.top + 8;
     this.addChild(readout);
+    this.readout = readout;
 
     const cursorReadout = new CursorReadoutNode(
       {
@@ -189,17 +188,25 @@ export class OscilloscopeScreenView extends ScreenView {
     cursorReadout.right = displayNode.right - 8;
     cursorReadout.top = displayNode.top + 8;
     this.addChild(cursorReadout);
+    this.cursorReadout = cursorReadout;
 
     // Patch cables sit above panels so wires draw over the chassis.
     const patchLayer = new PatchCableLayer({ model, coordinateFrame: this });
     this.patchLayer = patchLayer;
 
     const responses = StringManager.getInstance().getSimA11yStrings().responses;
+    // One Utterance for both, so "acquired" replaces an "armed" that is still queued.
+    const singleUtterance = new Utterance();
+    model.singleCapturedEmitter.addListener(() => {
+      singleUtterance.alert = responses.singleCaptureStringProperty;
+      this.addAccessibleContextResponse(singleUtterance);
+    });
     const softAcquirePanel = new SoftAcquirePanel(model, {
       showMeasurementsProperty,
       onSingle: () => {
         model.captureSingle();
-        this.addAccessibleContextResponse(responses.singleCaptureStringProperty);
+        singleUtterance.alert = responses.singleArmedStringProperty;
+        this.addAccessibleContextResponse(singleUtterance);
       },
       onAutoset: () => this.autoset(),
       onHelp: () => this.showLabs(),
@@ -291,6 +298,8 @@ export class OscilloscopeScreenView extends ScreenView {
           generatorPanel.phaseSlider,
           displayNode.triggerMarker,
           ...displayNode.cursorsInOrder,
+          readout,
+          cursorReadout,
           resetAllButton,
         ],
       }),
@@ -339,6 +348,7 @@ export class OscilloscopeScreenView extends ScreenView {
     model.refresh();
     this.redraw();
     this.redrawDirty = false;
+    this.describeReadouts();
   }
 
   private showLabs(): void {
@@ -358,35 +368,33 @@ export class OscilloscopeScreenView extends ScreenView {
 
   private updateMeasurements(): void {
     const model = this.model;
-    const buffer = model.primaryCleanTrace;
-    const n = buffer.length;
-    const sign = model.primaryChannel.invertedProperty.value ? -1 : 1;
+    const capture = model.primaryCapture;
+    const { clean } = capture;
+    const { cleanWindowSeconds } = model.sweepTiming;
 
+    // A slow microphone sweep keeps every sample's extremes in its envelope, while the
+    // measurement record covers only part of the screen.
+    const envelope = capture.input === "microphone" ? capture.getEnvelope() : null;
     let min = Number.POSITIVE_INFINITY;
     let max = Number.NEGATIVE_INFINITY;
-    let sumSquares = 0;
-    const signed = this.signedBuffer;
-    for (let i = 0; i < n; i++) {
-      const v = sign * (buffer[i] ?? 0);
-      signed[i] = v;
-      if (v < min) {
-        min = v;
-      }
-      if (v > max) {
-        max = v;
-      }
-      sumSquares += v * v;
+    for (const v of envelope?.min ?? clean) {
+      min = Math.min(min, v);
     }
-    this.measuredVmax.value = Number.isFinite(max) ? max : 0;
-    this.measuredVmin.value = Number.isFinite(min) ? min : 0;
-    this.measuredVpp.value = max > min ? max - min : 0;
-    this.measuredVrms.value = n > 0 ? Math.sqrt(sumSquares / n) : 0;
-    this.measuredMean.value = meanOf(signed);
-    this.measuredDutyCycle.value = estimateDutyCycle(signed);
-    this.measuredRiseTime.value = estimateRiseTime(signed, model.displayedTimeWindow);
-    this.measuredFallTime.value = estimateFallTime(signed, model.displayedTimeWindow);
+    for (const v of envelope?.max ?? clean) {
+      max = Math.max(max, v);
+    }
+    this.measuredVmax.value = max;
+    this.measuredVmin.value = min;
+    this.measuredVpp.value = max - min;
 
-    const hz = this.measureFrequency(signed);
+    const cycles = measureCycles(clean);
+    this.measuredVrms.value = cycles.rms;
+    this.measuredMean.value = cycles.mean;
+    this.measuredDutyCycle.value = cycles.dutyCycle;
+    this.measuredRiseTime.value = estimateRiseTime(clean, cleanWindowSeconds);
+    this.measuredFallTime.value = estimateFallTime(clean, cleanWindowSeconds);
+
+    const hz = this.measureFrequency(capture);
     this.measuredFrequency.value = hz;
     this.measuredPeriod.value = hz > 0 ? 1 / hz : 0;
 
@@ -399,7 +407,7 @@ export class OscilloscopeScreenView extends ScreenView {
     const deltaDivisionsVolt = Math.abs(model.cursorVolt1Property.value - model.cursorVolt2Property.value);
     this.measuredDeltaVoltage.value = deltaDivisionsVolt * model.primaryChannel.effectiveVoltsPerDivision;
 
-    const fMax = spectrumMaxFrequency(model.sampleCount, model.displayedTimeWindow);
+    const fMax = spectrumMaxFrequency(MEASUREMENT_SAMPLE_COUNT, cleanWindowSeconds, SPECTRUM_BINS);
     const f1 = (model.cursorTime1Property.value / HORIZONTAL_DIVISIONS) * fMax;
     const f2 = (model.cursorTime2Property.value / HORIZONTAL_DIVISIONS) * fMax;
     this.measuredFrequency1.value = f1;
@@ -408,59 +416,44 @@ export class OscilloscopeScreenView extends ScreenView {
   }
 
   /**
-   * The frequency to report for the primary channel.
+   * The frequency to report for a capture.
    *
-   * The generator's own setting is exact and noise-free, so it is preferred — but
-   * only when the channel is actually showing that signal. A grounded channel
-   * displays a flat line and must read as unmeasurable rather than quietly echoing
-   * the knob, and the noise waveform has no single frequency to echo, so both fall
-   * through to measuring whatever is on screen.
+   * The generator setting it was taken with is exact and noise-free, so it is preferred —
+   * but only when the channel is actually showing that signal. A grounded channel or a
+   * zero-amplitude signal is a flat line and must read as unmeasurable, and the noise
+   * waveform has no single frequency to echo, so it is measured like the microphone.
    */
-  private measureFrequency(signed: Float32Array): number {
-    const model = this.model;
-    const channel = model.primaryChannel;
-    const input = channel.inputProperty.value;
-    if (input === "none" || channel.couplingProperty.value === "GND") {
-      return 0;
+  private measureFrequency(capture: ChannelCapture): number {
+    const signal = capture.signal;
+    if (signal && signal.repetitionRate > 0) {
+      return signal.settings.amplitude > 0 ? signal.repetitionRate : 0;
     }
-    if (input === "microphone" || model.functionGenerator.waveformProperty.value === "noise") {
-      return estimateFrequency(signed, model.displayedTimeWindow);
-    }
-    return model.functionGenerator.frequencyProperty.value;
+    return estimateFrequency(capture.clean, this.model.sweepTiming.cleanWindowSeconds);
   }
 
+  /** Phase of CH2 relative to CH1. Negative reads as "—": there is nothing to compare. */
   private updatePhaseMeasurement(): void {
     const model = this.model;
-    // Negative reads as "—" in the readout: no second trace, nothing to compare.
-    if (!(model.ch1.enabledProperty.value && model.ch2.enabledProperty.value)) {
+    const a = model.ch1Capture;
+    const b = model.ch2Capture;
+    const hasPhase = (capture: ChannelCapture): boolean =>
+      capture.signal
+        ? capture.signal.repetitionRate > 0 && capture.signal.settings.amplitude > 0
+        : capture.input === "microphone";
+    if (!(model.ch1.enabledProperty.value && model.ch2.enabledProperty.value && hasPhase(a) && hasPhase(b))) {
       this.measuredPhase.value = -1;
       return;
     }
-    // Prefer the generator phase when both channels are FG A/B — exact and noise-free.
-    const in1 = model.ch1.inputProperty.value;
-    const in2 = model.ch2.inputProperty.value;
-    if (
-      (in1 === "functionGeneratorA" || in1 === "functionGeneratorB") &&
-      (in2 === "functionGeneratorA" || in2 === "functionGeneratorB")
-    ) {
-      const phaseA = in1 === "functionGeneratorB" ? model.functionGenerator.phaseProperty.value : 0;
-      const phaseB = in2 === "functionGeneratorB" ? model.functionGenerator.phaseProperty.value : 0;
-      this.measuredPhase.value = (((phaseB - phaseA) % 360) + 360) % 360;
+
+    // Prefer the generator phase when both channels show it alike — exact and noise-free.
+    const settingsA = a.signal?.settings;
+    const settingsB = b.signal?.settings;
+    if (settingsA && settingsB && settingsA.acCoupled === settingsB.acCoupled) {
+      const inversion = a.isInverted === b.isInverted ? 0 : 180;
+      this.measuredPhase.value = (settingsB.phaseDegrees - settingsA.phaseDegrees + inversion + 360) % 360;
       return;
     }
-    // Both channels are enabled here (checked above), so CH2's clean buffer was
-    // filled this frame; estimate phase from the two captured traces.
-    const s1 = model.ch1.invertedProperty.value ? -1 : 1;
-    const s2 = model.ch2.invertedProperty.value ? -1 : 1;
-    const ch1 = model.ch1CleanTrace;
-    const ch2 = model.ch2CleanTrace;
-    const a = this.phaseBufferA;
-    const b = this.phaseBufferB;
-    for (let i = 0; i < a.length; i++) {
-      a[i] = s1 * (ch1[i] ?? 0);
-      b[i] = s2 * (ch2[i] ?? 0);
-    }
-    this.measuredPhase.value = estimatePhaseDegrees(a, b, model.displayedTimeWindow);
+    this.measuredPhase.value = estimatePhaseDegrees(a.clean, b.clean, model.sweepTiming.cleanWindowSeconds) ?? -1;
   }
 
   private autoset(): void {
@@ -482,13 +475,16 @@ export class OscilloscopeScreenView extends ScreenView {
     model.ch1.invertedProperty.value = false;
     model.ch1.probeProperty.value = 1;
     model.ch1.positionProperty.value = 0;
+    model.trigger.modeProperty.value = "auto"; // so the sweep below cannot be held
     model.refresh();
     this.updateMeasurements();
 
     const audioPrimary = model.ch1.inputProperty.value === "microphone";
-    const peak = audioPrimary
-      ? Math.max(0.01, this.measuredVpp.value / 2)
-      : Math.max(0.01, fg.amplitudeProperty.value + Math.abs(fg.offsetProperty.value));
+    const { min, max } = fg.voltageExtremes;
+    const peak = Math.max(
+      0.01,
+      audioPrimary ? this.measuredVpp.value / 2 : fg.amplitudeProperty.value + Math.abs(fg.offsetProperty.value),
+    );
     model.ch1.voltsPerDivisionProperty.value = nearestStep(SCOPE_VOLTS_PER_DIV_STEPS, peak / 2);
 
     const f = audioPrimary ? this.measuredFrequency.value : fg.frequencyProperty.value;
@@ -497,10 +493,10 @@ export class OscilloscopeScreenView extends ScreenView {
       model.timePerDivisionProperty.value = nearestStep(SCOPE_TIME_PER_DIV_STEPS, targetTimePerDiv);
     }
 
-    const triggerLevel = audioPrimary ? 0 : fg.offsetProperty.value;
+    // Halfway up the signal, which for a pulse is not its DC offset.
+    const triggerLevel = audioPrimary ? 0 : (min + max) / 2;
     model.trigger.sourceProperty.value = "ch1";
     model.trigger.slopeProperty.value = "rising";
-    model.trigger.modeProperty.value = "auto";
     model.trigger.levelProperty.value = Math.max(
       SCOPE_TRIGGER_LEVEL_RANGE.min,
       Math.min(SCOPE_TRIGGER_LEVEL_RANGE.max, triggerLevel),
@@ -518,7 +514,7 @@ export class OscilloscopeScreenView extends ScreenView {
   private exportCsv(): void {
     const model = this.model;
     const n = model.sampleCount;
-    const dt = n > 1 ? model.displayedTimeWindow / (n - 1) : 0;
+    const dt = n > 1 ? model.sweepTiming.traceWindowSeconds / (n - 1) : 0;
 
     const columns: { header: string; data: Float32Array }[] = [];
     if (model.ch1.enabledProperty.value) {
@@ -560,7 +556,14 @@ export class OscilloscopeScreenView extends ScreenView {
     this.redraw();
   }
 
-  public override step(_dt: number): void {
+  /** Brings the screen-reader descriptions of the readouts up to date. */
+  private describeReadouts(): void {
+    this.readout.updateAccessibleParagraph();
+    this.cursorReadout.updateAccessibleParagraph();
+    this.secondsSinceDescribed = 0;
+  }
+
+  public override step(dt: number): void {
     if (this.model.timer.isPlayingProperty.value) {
       this.model.refresh();
       this.redrawDirty = true;
@@ -568,6 +571,11 @@ export class OscilloscopeScreenView extends ScreenView {
     if (this.redrawDirty) {
       this.redraw();
       this.redrawDirty = false;
+    }
+    // Often enough to read, without rewriting the text on every frame.
+    this.secondsSinceDescribed += dt;
+    if (this.secondsSinceDescribed >= ACCESSIBLE_READOUT_INTERVAL) {
+      this.describeReadouts();
     }
   }
 

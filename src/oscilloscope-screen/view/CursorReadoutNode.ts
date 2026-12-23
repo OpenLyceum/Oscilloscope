@@ -7,6 +7,7 @@
  */
 
 import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
+import { StringUtils } from "scenerystack/phetcommon";
 import { GridBox, Node, Rectangle, Text } from "scenerystack/scenery";
 import { DisposalBag } from "../../common/DisposalBag.js";
 import { FONTS } from "../../common/OscilloscopeViewConstants.js";
@@ -38,6 +39,7 @@ export type CursorMeasurements = {
 
 export class CursorReadoutNode extends Rectangle {
   private readonly bag: DisposalBag;
+  private readonly describe: () => string;
 
   public constructor(measurements: CursorMeasurements, visibleProperty: TReadOnlyProperty<boolean>) {
     const bag = new DisposalBag();
@@ -134,6 +136,27 @@ export class CursorReadoutNode extends Rectangle {
       fftGrid,
       stack,
     );
+
+    const a11y = StringManager.getInstance().getSimA11yStrings().readouts;
+    const spoken = (property: TReadOnlyProperty<string>): string =>
+      property.value === m.noneStringProperty.value ? a11y.notAvailableStringProperty.value : property.value;
+    this.describe = () =>
+      measurements.displayModeProperty.value === "fft"
+        ? StringUtils.fillIn(a11y.frequencyCursorsStringProperty.value, {
+            frequency1: spoken(f1String),
+            frequency2: spoken(f2String),
+            deltaFrequency: spoken(dfString),
+          })
+        : StringUtils.fillIn(a11y.timeCursorsStringProperty.value, {
+            deltaTime: spoken(dtString),
+            frequency: spoken(freqString),
+            deltaVoltage: spoken(dvString),
+          });
+  }
+
+  /** Rewrites the paragraph a screen reader finds here; nothing is announced. */
+  public updateAccessibleParagraph(): void {
+    this.accessibleParagraph = this.describe();
   }
 
   public override dispose(): void {

@@ -17,11 +17,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   FG_DEFAULT_FREQUENCY,
   HORIZONTAL_DIVISIONS,
+  MEASUREMENT_SAMPLE_COUNT,
   SCOPE_MAGNIFY_FACTOR,
   SCOPE_TIME_PER_DIV_STEPS,
+  SPECTRUM_BINS,
   TRACE_SAMPLE_COUNT,
 } from "../src/OscilloscopeConstants.js";
 import { OscilloscopeModel } from "../src/oscilloscope-screen/model/OscilloscopeModel.js";
+import {
+  computeMagnitudeSpectrum,
+  createSpectrumScratch,
+  spectrumMaxFrequency,
+} from "../src/oscilloscope-screen/model/Spectrum.js";
 
 /** A model whose generator injects noise, as the sim does by default. */
 function noisyModel(amplitude = 0.15): OscilloscopeModel {
@@ -335,7 +342,7 @@ describe("OscilloscopeModel", () => {
     model.refresh();
 
     const displayed = extremes(model.ch1Trace);
-    const measured = extremes(model.primaryCleanTrace);
+    const measured = extremes(model.primaryCapture.clean);
 
     // The clean trace is a faithful ±1 sine …
     expect(measured.max - measured.min).toBeCloseTo(2, 2);
@@ -515,13 +522,7 @@ describe("OscilloscopeModel", () => {
       model.trigger.levelProperty.value = 0.5;
       model.refresh();
 
-      // The comparator taps the signal ahead of the coupling network, exactly as a
-      // bench scope does, so the capture lands within that network's phase lead of
-      // the level: atan(1/ωτ) ≈ 4.6° here, worth ≈ 70 mV on a 1 V sine. What must
-      // not come back is the old behaviour, where the comparator compared a 0.5 V
-      // level against the un-shifted 2 V … 4 V signal and never fired at all.
-      expect(centreSample(model)).toBeGreaterThan(0.4);
-      expect(centreSample(model)).toBeLessThan(0.6);
+      expect(Math.abs(centreSample(model) - 0.5)).toBeLessThan(0.02);
       model.dispose();
     });
 
@@ -536,11 +537,11 @@ describe("OscilloscopeModel", () => {
       model.ch1.invertedProperty.value = true;
       model.refresh();
 
-      // The view draws -1 × the buffer for an inverted channel.
+      // The capture already carries the inverted, drawn polarity.
       const buffer = model.ch1CleanTrace;
       const mid = Math.floor(buffer.length / 2);
-      const drawnBefore = -(buffer[mid - 2] ?? 0);
-      const drawnAfter = -(buffer[mid + 2] ?? 0);
+      const drawnBefore = buffer[mid - 2] ?? 0;
+      const drawnAfter = buffer[mid + 2] ?? 0;
       expect(drawnAfter).toBeGreaterThan(drawnBefore);
       model.dispose();
     });
@@ -803,6 +804,236 @@ describe("OscilloscopeModel", () => {
       expect(model.delayedActive).toBe(false);
       model.dispose();
     });
+  });
+
+  describe("untriggered and LINE sweeps", () => {
+    /** Largest change in any CH1 sample over `frames` running frames. */
+    function motion(model: OscilloscopeModel, frames = 37): number {
+      model.refresh();
+      const before = model.ch1CleanTrace.slice();
+      let change = 0;
+      for (let frame = 0; frame < frames; frame++) {
+        model.step(1 / 60);
+        model.refresh();
+        before.forEach((v, i) => {
+          change = Math.max(change, Math.abs(v - (model.ch1CleanTrace[i] ?? 0)));
+        });
+      }
+      return change;
+    }
+
+    it.each([50, 60, 200, 1200])("AUTO rolls a %s Hz signal the trigger cannot catch", (frequency) => {
+      const model = new OscilloscopeModel();
+      model.functionGenerator.frequencyProperty.value = frequency;
+      expect(motion(model)).toBeLessThan(1e-6); // triggered
+      model.trigger.levelProperty.value = 5;
+      expect(motion(model)).toBeGreaterThan(0.3);
+      model.dispose();
+    });
+
+    it("stops rolling when the sweep is stopped", () => {
+      const model = new OscilloscopeModel();
+      model.trigger.levelProperty.value = 5;
+      model.timer.isPlayingProperty.value = false;
+      expect(motion(model)).toBe(0);
+      model.dispose();
+    });
+
+    it.each([
+      [60, true],
+      [120, true],
+      [61, false],
+      [137, false],
+      [200, false],
+    ])("LINE holds a %s Hz signal still: %s", (frequency, still) => {
+      const model = new OscilloscopeModel();
+      model.functionGenerator.frequencyProperty.value = frequency;
+      model.trigger.sourceProperty.value = "line";
+      if (still) {
+        expect(motion(model)).toBeLessThan(1e-5);
+      } else {
+        expect(motion(model)).toBeGreaterThan(0.3);
+      }
+      model.dispose();
+    });
+  });
+
+  describe("invert", () => {
+    it("reaches math and both records, on a live and on a stopped trace", () => {
+      const model = new OscilloscopeModel();
+      model.connectJack(2, "functionGeneratorB");
+      model.mathModeProperty.value = "add";
+      model.refresh();
+      expect(extremes(model.mathTrace).max).toBeCloseTo(2, 1);
+
+      model.ch2.invertedProperty.value = true; // no new sweep
+      expect(extremes(model.mathTrace).max).toBeCloseTo(0, 6);
+      model.refresh();
+      expect(extremes(model.mathTrace).max).toBeCloseTo(0, 6);
+      expect(model.ch2Trace[100]).toBeCloseTo(-(model.ch1Trace[100] ?? 0), 6);
+      model.dispose();
+    });
+  });
+
+  describe("a stopped sweep", () => {
+    it("holds a channel and math that were off when it was taken", () => {
+      const model = new OscilloscopeModel();
+      model.connectJack(2, "functionGeneratorB");
+      model.refresh();
+      model.timer.isPlayingProperty.value = false;
+
+      expect(extremes(model.ch2Trace).max).toBeCloseTo(1, 1);
+      model.mathModeProperty.value = "add";
+      expect(extremes(model.mathTrace).max).toBeCloseTo(2, 1);
+      model.mathModeProperty.value = "subtract";
+      expect(extremes(model.mathTrace).max).toBeCloseTo(0, 6);
+      model.dispose();
+    });
+
+    it("keeps its own timing and signal when the controls move", () => {
+      const model = new OscilloscopeModel();
+      model.refresh();
+      model.timePerDivisionProperty.value = 0.01;
+      model.functionGenerator.frequencyProperty.value = 1000;
+      expect(model.sweepTiming.windowSeconds).toBeCloseTo(0.01, 12);
+      expect(model.ch1Capture.signal?.repetitionRate).toBe(200);
+      model.dispose();
+    });
+  });
+
+  describe("trigger accuracy", () => {
+    it.each([
+      [200, 1e-6],
+      [50, 2e-6],
+      [1, 1e-4],
+    ])("centers a %s Hz square edge at %s s/div", (frequency, timePerDivision) => {
+      const model = new OscilloscopeModel();
+      model.functionGenerator.waveformProperty.value = "square";
+      model.functionGenerator.frequencyProperty.value = frequency;
+      model.timePerDivisionProperty.value = timePerDivision;
+      model.refresh();
+      const trace = model.ch1Trace;
+      const middle = trace.length / 2;
+      expect(Array.from(trace.slice(0, middle)).every((v) => v === -1)).toBe(true);
+      expect(Array.from(trace.slice(middle)).every((v) => v === 1)).toBe(true);
+      model.dispose();
+    });
+
+    it.each([2, 5, 10, 20])("fires an AC-coupled %s Hz sine at the drawn level", (frequency) => {
+      const model = new OscilloscopeModel();
+      model.functionGenerator.frequencyProperty.value = frequency;
+      model.functionGenerator.offsetProperty.value = 2;
+      model.timePerDivisionProperty.value = 0.1;
+      model.ch1.couplingProperty.value = "AC";
+      model.trigger.modeProperty.value = "normal";
+      model.refresh();
+
+      const { clean } = model.ch1Capture;
+      const center = ((clean[2047] ?? 0) + (clean[2048] ?? 0)) / 2;
+      expect(Math.abs(center)).toBeLessThan(1e-3);
+      const omegaTau = 2 * Math.PI * frequency * 0.01;
+      expect(extremes(clean).max).toBeCloseTo(omegaTau / Math.hypot(1, omegaTau), 2);
+
+      // Above the drawn peak nothing fires, although the raw signal gets there.
+      model.trigger.levelProperty.value = 0.9;
+      expect(
+        sweepAdvanced(model, () => {
+          model.functionGenerator.amplitudeProperty.value = 0.5;
+        }),
+      ).toBe(false);
+      model.dispose();
+    });
+  });
+
+  describe("under-sampled sweeps", () => {
+    it.each([
+      [200, 0.5],
+      [5000, 0.01],
+      [20000, 0.5],
+    ])("shows a %s Hz sine at %s s/div as a full band, at its true frequency", (frequency, timePerDivision) => {
+      const model = new OscilloscopeModel();
+      model.functionGenerator.frequencyProperty.value = frequency;
+      model.timePerDivisionProperty.value = timePerDivision;
+      model.refresh();
+
+      const envelope = model.ch1Capture.getEnvelope();
+      expect(envelope).not.toBeNull();
+      expect(extremes(envelope?.max ?? new Float32Array(1)).min).toBeGreaterThan(0.9);
+      expect(extremes(envelope?.min ?? new Float32Array(1)).max).toBeLessThan(-0.9);
+
+      const spectrum = computeMagnitudeSpectrum(
+        model.ch1Capture.getSpectrumRecord(),
+        createSpectrumScratch(MEASUREMENT_SAMPLE_COUNT, SPECTRUM_BINS),
+      );
+      const peak = spectrum.indexOf(Math.max(...spectrum));
+      const maxFrequency = spectrumMaxFrequency(
+        MEASUREMENT_SAMPLE_COUNT,
+        model.sweepTiming.cleanWindowSeconds,
+        SPECTRUM_BINS,
+      );
+      const measured = (peak / (SPECTRUM_BINS - 1)) * maxFrequency;
+      expect(Math.abs(measured / frequency - 1)).toBeLessThan(0.02);
+      model.dispose();
+    });
+
+    it("AC coupling barely attenuates 200 Hz at the slowest sweep", () => {
+      const model = new OscilloscopeModel();
+      model.timePerDivisionProperty.value = 0.5;
+      model.ch1.couplingProperty.value = "AC";
+      model.refresh();
+      const { min, max } = extremes(model.ch1CleanTrace);
+      expect(max - min).toBeGreaterThan(1.98);
+      model.dispose();
+    });
+
+    it("adds coherent channels before taking the math envelope", () => {
+      const model = new OscilloscopeModel();
+      model.connectJack(2, "functionGeneratorB");
+      model.functionGenerator.phaseProperty.value = 180;
+      model.functionGenerator.frequencyProperty.value = 5000;
+      model.timePerDivisionProperty.value = 0.01;
+      model.mathModeProperty.value = "add";
+      model.refresh();
+      const envelope = model.getMathEnvelope();
+      expect(extremes(envelope?.max ?? new Float32Array([1])).max).toBeCloseTo(0, 6);
+      model.dispose();
+    });
+
+    it("draws an ordinary sweep as a line", () => {
+      const model = new OscilloscopeModel();
+      model.refresh();
+      expect(model.ch1Capture.getEnvelope()).toBeNull();
+      model.dispose();
+    });
+  });
+
+  it("the delayed sweep starts at the band's left edge at any horizontal position", () => {
+    const model = new OscilloscopeModel();
+    model.horizontalPositionProperty.value = 2;
+    model.delayProperty.value = 5;
+    model.refresh();
+    const trace = model.ch1CleanTrace;
+    const atBand = ((trace[2047] ?? 0) + (trace[2048] ?? 0)) / 2; // 5 of 10 divisions
+    expect(atBand).toBeCloseTo(Math.sin(2 * Math.PI * 200 * -0.002), 3);
+
+    model.delayedSweepModeProperty.value = "delayed";
+    model.refresh();
+    expect(model.ch1CleanTrace[0]).toBeCloseTo(atBand, 3);
+    model.dispose();
+  });
+
+  it("announces a SINGLE capture only once it has landed", () => {
+    const model = new OscilloscopeModel();
+    const captured = vi.fn();
+    model.singleCapturedEmitter.addListener(captured);
+    model.trigger.levelProperty.value = 3;
+    model.captureSingle();
+    model.refresh();
+    expect(captured).not.toHaveBeenCalled();
+    model.trigger.levelProperty.value = 0;
+    model.refresh();
+    expect(captured).toHaveBeenCalledOnce();
+    model.dispose();
   });
 
   it("reset() restores the BNC patches, sensitivities, and generator", () => {

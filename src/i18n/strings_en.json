@@ -167,6 +167,13 @@
         "audioInactive": "The microphone is patched but no live signal is available yet.",
         "unconnected": "Channel {{channel}} has no cable connected to its BNC."
       },
+      "readouts": {
+        "notAvailable": "not available",
+        "measurements": "Measurements: frequency {{frequency}}, period {{period}}, peak-to-peak voltage {{vpp}}, RMS voltage {{vrms}}, maximum {{vmax}}, minimum {{vmin}}, mean {{mean}}, duty cycle {{dutyCycle}}, rise time {{riseTime}}, fall time {{fallTime}}.",
+        "phase": "Phase of channel 2 relative to channel 1: {{phase}}.",
+        "timeCursors": "Cursors: time difference {{deltaTime}}, equivalent to {{frequency}}; voltage difference {{deltaVoltage}}.",
+        "frequencyCursors": "Cursors: frequency 1 {{frequency1}}, frequency 2 {{frequency2}}, difference {{deltaFrequency}}."
+      },
       "controls": {
         "waveform": "Generator waveform",
         "frequency": "Generator frequency",
@@ -226,6 +233,7 @@
       "responses": {
         "acquisitionRunning": "Acquisition running; trace updating continuously.",
         "acquisitionStopped": "Acquisition stopped; trace frozen.",
+        "singleArmed": "Single-shot capture armed; waiting for a trigger.",
         "singleCapture": "Single-shot capture acquired.",
         "autosetApplied": "Autoset applied; vertical, horizontal, and trigger settings adjusted to fit the signal.",
         "displayModeYt": "Display set to Y-T voltage versus time mode.",

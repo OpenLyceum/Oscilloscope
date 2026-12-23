@@ -75,11 +75,27 @@ export function formatTimePerDiv(timePerDiv: number): string {
     : fill(units.microsecondsPerDivPatternStringProperty, trim(timePerDiv * 1e6));
 }
 
-/** e.g. 440 → "440 Hz", 1500 → "1.5 kHz". */
+/** Decimals that keep about three significant figures for a frequency below 1 kHz. */
+function hertzDecimals(hz: number): number {
+  if (hz >= 100) {
+    return 0;
+  }
+  if (hz >= 10) {
+    return 1;
+  }
+  return hz >= 1 ? 2 : 3;
+}
+
+/** A frequency in hertz rounded as {@link formatFrequency} shows it, without a unit. */
+export function roundHertz(hz: number): number {
+  return Number(toFixed(hz, hertzDecimals(hz)));
+}
+
+/** e.g. 1.4 → "1.4 Hz", 440 → "440 Hz", 1500 → "1.5 kHz". */
 export function formatFrequency(hz: number): string {
   return hz >= 1000
     ? fill(units.kilohertzPatternStringProperty, trim(hz / 1000, 2))
-    : fill(units.hertzPatternStringProperty, trim(hz, 0));
+    : fill(units.hertzPatternStringProperty, trim(hz, hertzDecimals(hz)));
 }
 
 /** e.g. 0.00227 → "2.27 ms", 0.0005 → "500 µs". */

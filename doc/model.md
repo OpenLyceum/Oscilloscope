@@ -77,7 +77,7 @@ where `frac(x)` is the fractional part, so only the position within the cycle ma
 | noise | sum of three uniform samples, rescaled to [−1,1] | 0 |
 
 **Triggering.** The scope searches one full period for the first time the signal crosses the trigger
-level `L` in the selected direction, refining the crossing by linear interpolation between samples:
+level `L` in the selected direction, refining the crossing by bisection:
 
 ```
 t_trigger = the smallest t ∈ [0, 1/f) with  v(t⁻) < L ≤ v(t⁺)   (rising slope)
@@ -91,8 +91,14 @@ t_i = t_trigger + ( i/(n−1) − ½ )·T_window − (horizontal position)·(s/d
 
 Because the same crossing anchors every sweep, a repetitive waveform appears frozen. If no crossing
 exists — the level is outside the signal's range — the behavior depends on the trigger mode: **auto**
-sweeps anyway from `t = 0` (a free-running trace), **normal** holds the previously captured sweep,
+sweeps anyway from a start time that keeps drifting, so the
+trace rolls across the screen, **normal** holds the previously captured sweep,
 and **single** holds it too, then stops the sweep clock once one triggered capture lands.
+
+The **line** source triggers on a 60 Hz mains reference instead, each sweep starting one mains cycle
+after the last. Only a signal at a multiple of 60 Hz stands still; others roll or jump between phases.
+Both effects are shown in slow motion (about 2 divisions per second, and 10 mains cycles per second)
+so they can be followed by eye.
 
 **Holdoff.** After an accepted trigger the comparator ignores crossings for a holdoff interval (0–
 100 ms on the front panel). The next sweep anchors on the first valid crossing at or after that
@@ -108,10 +114,10 @@ AC :  (v − V_DC) then a first-order high-pass with τ ≈ 10 ms
 GND:  0
 ```
 
-`V_DC` is the signal's analytic mean for the generator (so the baseline does not
-jump when time/div changes) or the window mean for the microphone. The high-pass
-then droops the flat tops of low-frequency square waves the way a bench scope's
-AC coupling does.
+For the generator the settled output of this filter is computed exactly, at any time/div, and the
+trigger watches the filtered signal that is drawn. The microphone is filtered at its own sample rate.
+The high-pass droops the flat tops of low-frequency square waves the way a bench scope's AC coupling
+does, and shrinks and shifts a sine below about 16 Hz.
 
 **Probe.** Each channel has a ×1 / ×10 probe switch. Tip voltage in the buffers is
 unchanged; the probe factor multiplies the effective volts/div used for drawing
@@ -119,13 +125,16 @@ and for ΔV / Scale readouts. Switching to ×10 makes the same tip signal occupy
 one-tenth as many divisions — matching a DSO told a ×10 probe is attached.
 
 **Measurements.** Vmax, Vmin, and Vpp = Vmax − Vmin are read from the captured
-trace; Vrms is the root-mean-square over the window; duty cycle, 10%–90% rise /
-fall times, mean, and (when both channels are on) CH1–CH2 phase are also
+trace. Mean, Vrms and duty cycle are taken over whole cycles, between the first and
+last crossing of the signal's midpoint, and read "—" when no full cycle is on
+screen. 10%–90% rise / fall times and (when both channels are on) the phase of CH2
+relative to CH1, positive when CH2 leads, are also
 available. These are taken from a *noiseless* copy of the signal — Vmax and Vmin
 are extreme values, and added noise pushes them apart but never together, which
 would inflate Vpp by roughly the noise amplitude. For the generator the displayed
 frequency is exact; for the microphone it is estimated from the spacing of the
-signal's mean-crossings, each located to sub-sample precision.
+signal's mean-crossings, each located to sub-sample precision. All of them describe the captured
+sweep: changing time/div or the generator while the trace is stopped or held does not alter them.
 
 **Spectrum.** The FFT view applies a periodic Hann window and a radix-2 fast Fourier transform, then
 plots the single-sided magnitude normalized so the largest bin reaches full height.
@@ -138,9 +147,10 @@ plots the single-sided magnitude normalized so the largest bin reaches full heig
 - **AC coupling is a single-pole high-pass** with a fixed educational time constant (~10 ms), not a
   full analog front-end. It droops square-wave tops and blocks DC, but is not matched to any specific
   instrument's cutoff.
-- **Sampling is not modeled.** There is no sample-rate limit, no aliasing, and no interpolation
-  artifact — the generator is evaluated exactly at each column. A real digital scope aliases badly
-  once the signal approaches its sample rate.
+- **Aliasing is not modeled.** A real digital scope draws a false, lower frequency once the signal
+  approaches its sample rate. Here a sweep too slow to resolve single cycles shows a solid band from the
+  signal's minimum to its maximum, as an analog scope does. Measurements, X-Y, CSV and FFT then use a
+  shorter, properly sampled stretch of the signal, so the FFT frequency axis stops shrinking.
 - **Trigger holdoff skips crossings for a dead time after each accepted trigger**, then takes the
   first crossing at or after that delay (modulo one period). On a simple single-edge-per-cycle
   waveform that only skips whole periods and lands on the same phase — the display looks unchanged —

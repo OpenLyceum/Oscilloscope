@@ -30,6 +30,8 @@ import {
   DIVISION_SIZE,
   HORIZONTAL_DIVISIONS,
 } from "../../OscilloscopeConstants.js";
+import { derivedString } from "./controlHelpers.js";
+import { formatDivisions } from "./formatUnits.js";
 
 /** Stroke width of the dashed cursor line, in screen pixels. */
 const CURSOR_LINE_WIDTH = 1;
@@ -70,12 +72,17 @@ export class MeasurementCursorNode extends AccessibleSliderNode {
     const isTime = orientation === "time";
     const enabledRangeProperty = new Property(range);
 
+    const positionTextProperty = derivedString(valueProperty, formatDivisions);
+
     const superOptions: AccessibleSliderOptions & Pick<NodeOptions, "accessibleName" | "cursor"> = {
       valueProperty,
       enabledRangeProperty,
       keyboardStep: CURSOR_KEYBOARD_STEP,
       shiftKeyboardStep: CURSOR_SHIFT_KEYBOARD_STEP,
       pageKeyboardStep: CURSOR_PAGE_KEYBOARD_STEP,
+      pdomCreateAriaValueText: () => positionTextProperty.value,
+      pdomDependencies: [positionTextProperty],
+      pdomRepeatEqualValueText: false,
       accessibleName: options.accessibleName,
       cursor: isTime ? "ew-resize" : "ns-resize",
     };
@@ -126,6 +133,7 @@ export class MeasurementCursorNode extends AccessibleSliderNode {
       valueProperty.unlink(updatePosition);
       this.removeInputListener(dragListener);
       dragListener.dispose();
+      positionTextProperty.dispose();
       enabledRangeProperty.dispose();
       line.dispose();
       hit.dispose();
@@ -133,7 +141,8 @@ export class MeasurementCursorNode extends AccessibleSliderNode {
   }
 
   public override dispose(): void {
-    this.disposeMeasurementCursorNode();
+    // The slider's value-text multilink observes positionTextProperty, so it goes first.
     super.dispose();
+    this.disposeMeasurementCursorNode();
   }
 }

@@ -64,6 +64,8 @@ export class LabActivitiesDialog extends Dialog {
       return new RectangularPushButton({
         ...FLAT_RECTANGULAR_BUTTON_OPTIONS,
         content: label,
+        accessibleName: titleFor(activity.id),
+        accessibleHelpText: hintFor(activity.id),
         listener: () => {
           activity.apply(model);
           onApplied();
@@ -78,7 +80,8 @@ export class LabActivitiesDialog extends Dialog {
       children: [
         new Text(labs.introStringProperty, {
           font: FONTS.LABEL,
-          fill: OscilloscopeColors.textColorProperty,
+          // The dialog keeps a white background in both color profiles.
+          fill: OscilloscopeColors.controlSurfaceTextColorProperty,
           maxWidth: 460,
         }),
         ...buttons,
