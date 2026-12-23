@@ -24,6 +24,11 @@ type SelfOptions = {
   labelStringProperty: TReadOnlyProperty<string> | string;
   /** When provided, the button shows an indicator LED that lights while this is true. */
   indicatorProperty?: TReadOnlyProperty<boolean> | null;
+  /**
+   * Whether the indicator is also announced as the button's pressed state. Turn this off
+   * for a button that cycles through more than two states and says which in its name.
+   */
+  isToggle?: boolean;
   /** Paint of the indicator LED when lit. */
   indicatorColor?: TPaint;
   /** Label text color. */
@@ -43,6 +48,7 @@ export class PanelButton extends RectangularPushButton {
     const options = optionize<PanelButtonOptions, SelfOptions, RectangularPushButtonOptions>()(
       {
         indicatorProperty: null,
+        isToggle: true,
         indicatorColor: OscilloscopeColors.accentColorProperty,
         textFill: OscilloscopeColors.textColorProperty,
         fontSize: 12,
@@ -76,5 +82,14 @@ export class PanelButton extends RectangularPushButton {
     options.content = new HBox({ spacing: SPACING.BUTTON_ROW, children: rowChildren });
 
     super(options);
+
+    const { indicatorProperty, isToggle } = options;
+    if (indicatorProperty && isToggle) {
+      const updatePressed = (pressed: boolean): void => {
+        this.setPDOMAttribute("aria-pressed", pressed);
+      };
+      indicatorProperty.link(updatePressed);
+      this.disposeEmitter.addListener(() => indicatorProperty.unlink(updatePressed));
+    }
   }
 }

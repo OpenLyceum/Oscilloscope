@@ -71,6 +71,9 @@ export class RotarySwitch<T> extends AccessibleSliderNode {
       return Math.max(i, 0);
     };
 
+    const labelAt = (index: number): string =>
+      items[clamp(roundSymmetric(index), 0, maxIndex)]?.stringProperty.value ?? "";
+
     const indexProperty = new NumberProperty(indexForValue(property.value), {
       range: new Range(0, maxIndex),
     });
@@ -90,6 +93,10 @@ export class RotarySwitch<T> extends AccessibleSliderNode {
         pageKeyboardStep: Math.max(1, Math.floor(count / 4)),
         constrainValue: (value: number) => clamp(roundSymmetric(value), 0, maxIndex),
         roundToStepSize: true,
+        // Announce the selected position's label, not its index.
+        pdomCreateAriaValueText: (index: number | null) => labelAt(index ?? indexProperty.value),
+        pdomDependencies: items.map((item) => item.stringProperty),
+        pdomRepeatEqualValueText: false,
         cursor: "pointer",
       },
       providedOptions,
@@ -139,10 +146,7 @@ export class RotarySwitch<T> extends AccessibleSliderNode {
     // ── Caption + selected-position readout ───────────────────────────────────
     const readoutStringProperty = DerivedProperty.deriveAny(
       [indexProperty, ...items.map((item) => item.stringProperty)],
-      () => {
-        const i = clamp(roundSymmetric(indexProperty.value), 0, maxIndex);
-        return items[i]?.stringProperty.value ?? "";
-      },
+      () => labelAt(indexProperty.value),
     );
 
     const labelChildren: Node[] = [dial];

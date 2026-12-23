@@ -84,6 +84,13 @@ export class RotaryKnob extends AccessibleSliderNode {
 
     const { radius, captionStringProperty, valueStringProperty, textFill } = options;
 
+    if (valueStringProperty) {
+      // Announce the formatted readout ("1.5 V"), not the bare number.
+      options.pdomCreateAriaValueText = () => valueStringProperty.value;
+      options.pdomDependencies = [valueStringProperty];
+      options.pdomRepeatEqualValueText = false;
+    }
+
     super(options);
 
     // ── Knob body ─────────────────────────────────────────────────────────────

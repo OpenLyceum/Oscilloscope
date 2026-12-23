@@ -116,6 +116,9 @@ function createSliderRow(
     thumbStroke: OscilloscopeColors.generatorPanelBorderColorProperty,
     majorTickStroke: OscilloscopeColors.generatorPanelBorderColorProperty,
     accessibleName: options.accessibleName,
+    pdomCreateAriaValueText: () => options.valueStringProperty.value,
+    pdomDependencies: [options.valueStringProperty],
+    pdomRepeatEqualValueText: false,
     soundGenerator: null,
   };
   if (options.enabledProperty) {
