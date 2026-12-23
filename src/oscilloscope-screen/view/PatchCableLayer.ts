@@ -17,6 +17,11 @@ import type { ChannelInput, SignalJack } from "../model/ChannelInput.js";
 import type { OscilloscopeModel } from "../model/OscilloscopeModel.js";
 import { BncJackNode } from "./BncJackNode.js";
 
+/** Farthest a press may move (in the coordinate frame's units) and still count as a click. */
+const CLICK_TOLERANCE = 6;
+/** How close to a BNC's center a dragged cable must be dropped to plug in. */
+const DROP_RADIUS = 36;
+
 const JACK_CYCLE: ChannelInput[] = ["none", "functionGeneratorA", "functionGeneratorB", "microphone"];
 
 function wireColor(jack: SignalJack): TPaint {
@@ -61,9 +66,9 @@ export class PatchCableLayer extends Node {
     stroke: OscilloscopeColors.wireFgAColorProperty,
     lineWidth: 4,
     lineCap: "round",
+    pickable: false,
     visible: false,
   });
-  private draftJack: SignalJack | null = null;
 
   public constructor(options: PatchCableLayerOptions) {
     super();
@@ -95,6 +100,7 @@ export class PatchCableLayer extends Node {
       accessibleName: a11y.fgOutAStringProperty,
       accessibleHelpText: a11y.patchHelpStringProperty,
       pinFill: OscilloscopeColors.wireFgAColorProperty,
+      pointerHandledExternally: true,
       onActivate: () => this.activateSource("functionGeneratorA"),
     });
     this.sourceJackB = new BncJackNode({
@@ -103,6 +109,7 @@ export class PatchCableLayer extends Node {
       accessibleName: a11y.fgOutBStringProperty,
       accessibleHelpText: a11y.patchHelpStringProperty,
       pinFill: OscilloscopeColors.wireFgBColorProperty,
+      pointerHandledExternally: true,
       onActivate: () => this.activateSource("functionGeneratorB"),
     });
     this.sourceJackMic = new BncJackNode({
@@ -111,6 +118,7 @@ export class PatchCableLayer extends Node {
       accessibleName: a11y.micOutStringProperty,
       accessibleHelpText: a11y.patchHelpStringProperty,
       pinFill: OscilloscopeColors.wireMicColorProperty,
+      pointerHandledExternally: true,
       onActivate: () => this.activateSource("microphone"),
     });
 
@@ -222,49 +230,50 @@ export class PatchCableLayer extends Node {
     }
   }
 
+  /**
+   * Pointer input for a source jack: dragging pulls a cable to a BNC, and a press that
+   * does not move is a click. Keyboard activation goes through the jack itself.
+   */
   private attachSourceDrag(jackNode: BncJackNode, jack: SignalJack): void {
-    let dragging = false;
-    // Drag-to-connect is pointer-only (source jack → drop on BNC). Keyboard
-    // routing uses the channel-input selectors in the control panels instead.
+    let pressPoint: Vector2 | null = null;
+    let moved = false;
     const dragListener = new DragListener({
-      start: () => {
-        dragging = true;
-        this.draftJack = jack;
+      start: (event) => {
+        pressPoint = this.toLocal(event.pointer.point);
+        moved = false;
         this.draftWire.stroke = wireColor(jack);
-        this.draftWire.visible = true;
       },
       drag: (event) => {
-        if (!(dragging && this.draftJack && event)) {
-          return;
-        }
-        const from = this.toLocal(jackNode.getJackGlobalCenter());
         const to = this.toLocal(event.pointer.point);
-        this.draftWire.shape = cableShape(from, to);
+        moved = moved || (pressPoint !== null && to.distance(pressPoint) > CLICK_TOLERANCE);
+        if (moved) {
+          this.draftWire.shape = cableShape(this.toLocal(jackNode.getJackGlobalCenter()), to);
+          this.draftWire.visible = true;
+        }
       },
-      end: (event) => {
-        dragging = false;
+      end: (event, listener) => {
         this.draftWire.visible = false;
         this.draftWire.shape = null;
-        const jackId = this.draftJack;
-        this.draftJack = null;
-        if (!(jackId && event)) {
+        if (!event || listener.interrupted) {
           return;
         }
-        const point = event.pointer.point;
-        if (this.hitBnc(this.ch1Bnc, point)) {
-          this.model.connectJack(1, jackId);
-        } else if (this.hitBnc(this.ch2Bnc, point)) {
-          this.model.connectJack(2, jackId);
+        if (!moved) {
+          this.activateSource(jack);
+          return;
         }
-        this.redrawWires();
+        const point = this.toLocal(event.pointer.point);
+        if (this.isOverBnc(this.ch1Bnc, point)) {
+          this.model.connectJack(1, jack);
+        } else if (this.isOverBnc(this.ch2Bnc, point)) {
+          this.model.connectJack(2, jack);
+        }
       },
     });
     this.bag.addInputListener(jackNode, dragListener);
   }
 
-  private hitBnc(bnc: BncJackNode, globalPoint: Vector2): boolean {
-    const center = bnc.getJackGlobalCenter();
-    return center.distance(globalPoint) < 36;
+  private isOverBnc(bnc: BncJackNode, point: Vector2): boolean {
+    return this.toLocal(bnc.getJackGlobalCenter()).distance(point) < DROP_RADIUS;
   }
 
   public override dispose(): void {

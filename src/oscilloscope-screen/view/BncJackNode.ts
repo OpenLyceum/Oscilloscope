@@ -3,8 +3,9 @@
  *
  * A circular BNC-style jack used both on the scope vertical section (channel
  * inputs) and on the function-generator / microphone module (source outputs).
- * Click / keyboard activation cycles or disconnects; pointer drag from a source
- * jack starts a patch (handled by {@link PatchCableLayer}).
+ * Click / keyboard activation cycles or disconnects. A jack that starts a cable drag
+ * leaves its pointer input to {@link PatchCableLayer}, which tells a click from a drag:
+ * two pressing listeners on one node would compete for the pointer.
  */
 
 import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
@@ -25,6 +26,8 @@ export type BncJackNodeOptions = {
   accessibleHelpText?: TReadOnlyProperty<string> | string;
   /** Fired on click / keyboard activation. */
   onActivate: () => void;
+  /** Whether pointer presses are handled by a drag listener added elsewhere. */
+  pointerHandledExternally?: boolean;
   /** Outer radius of the jack body. */
   radius?: number;
   /** Accent paint for the inner pin (channel color, etc.). */
@@ -83,10 +86,12 @@ export class BncJackNode extends Node {
 
     this.body = body;
 
-    const fireListener = new FireListener({
-      fire: () => options.onActivate(),
-    });
-    this.bag.addInputListener(this, fireListener);
+    this.bag.addInputListener(
+      this,
+      options.pointerHandledExternally
+        ? { click: () => options.onActivate() } // keyboard and assistive technology only
+        : new FireListener({ fire: () => options.onActivate() }),
+    );
     // `ringFillProperty` links the connected-state Property (which the patch layer derives
     // from model state) and two sim-lifetime color Properties; the Texts and Circles
     // hold color/string listeners of their own. None are released by Node.dispose().
