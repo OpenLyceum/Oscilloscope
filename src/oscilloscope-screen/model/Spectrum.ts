@@ -9,7 +9,7 @@
  * the display needs to draw a spectrum trace scaled to the screen.
  */
 
-/** The largest power of two that is ≤ `n` (and ≥ 1). */
+/** The largest power of two that is ≤ `n` (and ≥ 1).  @internal Exported for unit tests; not part of the application API. */
 export function largestPowerOfTwoAtMost(n: number): number {
   let size = 1;
   while (size * 2 <= n) {
